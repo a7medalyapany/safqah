@@ -111,6 +111,11 @@ $env:RUSTUP_TOOLCHAIN = "nightly-2025-09-28"
 # rejects them. Set the target through Cargo instead.
 $env:CARGO_BUILD_TARGET = "i686-win7-windows-msvc"
 
+# The win7 target reports target_vendor = "win7"; crates such as `ctor`
+# only enable their MSVC link sections for target_vendor = "pc". Add the
+# cfg the target is really using (it is a normal Windows MSVC target).
+$env:RUSTFLAGS = '--cfg target_vendor="pc"'
+
 npx tauri build `
   --bundles nsis `
   --config src-tauri/tauri.win7.conf.json `

@@ -53,6 +53,11 @@ env:
   # rejects them. Cargo (and tauri-cli >= 2.12) read the default target from
   # this variable instead, which avoids the rustup validation entirely.
   CARGO_BUILD_TARGET: ${{ inputs.target || 'i686-win7-windows-msvc' }}
+  # The win7 targets use a synthetic `target_vendor = "win7"`. Crates such as
+  # `ctor` gate their MSVC link sections on `target_vendor = "pc"` and fail to
+  # compile otherwise. Add the `pc` cfg on top of the built-in one; the target
+  # is a normal MSVC/Windows target, the vendor string is only a marker.
+  RUSTFLAGS: '--cfg target_vendor="pc"'
   RUSTUP_TOOLCHAIN: ${{ inputs.nightly || 'nightly-2025-09-28' }}
   # Both URLs are exposed so the staging step picks the one that matches the
   # target and fails loudly instead of silently using the wrong runtime.
