@@ -1,3 +1,5 @@
+import type { RefObject } from "react";
+
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -9,6 +11,7 @@ export function InvoiceActionsPanel({
   totalLabel,
   onSubmit,
   onClear,
+  notesInputRef,
 }: {
   notes: string;
   onNotesChange: (value: string) => void;
@@ -17,12 +20,14 @@ export function InvoiceActionsPanel({
   totalLabel: string;
   onSubmit: () => void;
   onClear: () => void;
+  notesInputRef?: RefObject<HTMLInputElement | null>;
 }) {
   return (
     <div className="space-y-3 rounded-2xl border p-4">
       <div className="space-y-2">
         <label className="text-sm font-medium">ملاحظات</label>
         <Input
+          ref={notesInputRef}
           dir="rtl"
           value={notes}
           onChange={(event) => onNotesChange(event.target.value)}
@@ -38,6 +43,9 @@ export function InvoiceActionsPanel({
       >
         {isSubmitting ? "جارٍ حفظ الفاتورة..." : `إتمام البيع — ${totalLabel}`}
       </Button>
+      <p className="text-center text-xs text-muted-foreground">
+        F9 أو Ctrl+Enter لإتمام البيع
+      </p>
       <Button
         variant="destructive"
         className="w-full"

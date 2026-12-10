@@ -1,7 +1,8 @@
 import type { RefObject } from "react";
-import { Search } from "lucide-react";
+import { Keyboard, Search } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import type { Category, Item } from "@/modules/items/types";
@@ -25,6 +26,8 @@ export function CatalogPanel({
   isLoading,
   onItemClick,
   onItemDoubleClick,
+  onSubmitSearch,
+  onShowShortcuts,
 }: {
   searchInputRef: RefObject<HTMLInputElement | null>;
   search: string;
@@ -36,11 +39,24 @@ export function CatalogPanel({
   isLoading: boolean;
   onItemClick: (item: Item) => void;
   onItemDoubleClick: (item: Item) => void;
+  onSubmitSearch: (value: string) => void;
+  onShowShortcuts: () => void;
 }) {
   return (
     <Card className="flex min-h-[70vh] flex-1 flex-col lg:h-full lg:min-h-0 lg:basis-[45%]">
-      <CardHeader className="border-b pb-4">
+      <CardHeader className="flex flex-row-reverse items-center justify-between border-b pb-4">
         <CardTitle className="text-right text-2xl">نقطة البيع</CardTitle>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="text-muted-foreground"
+          onClick={onShowShortcuts}
+          title="اختصارات لوحة المفاتيح (F1)"
+        >
+          <Keyboard />
+          الاختصارات
+        </Button>
       </CardHeader>
       <CardContent className="flex min-h-0 flex-1 flex-col gap-4 p-4">
         <div className="space-y-3">
@@ -53,7 +69,22 @@ export function CatalogPanel({
               placeholder="ابحث بالاسم أو الباركود"
               value={search}
               onChange={(event) => onSearchChange(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter") {
+                  return;
+                }
+
+                event.preventDefault();
+                onSubmitSearch(event.currentTarget.value);
+              }}
             />
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+            <span>F2 بحث · F3 عميل · F9 إتمام البيع · F1 المساعدة</span>
+            <span className="text-emerald-700">
+              امسح الباركود لإضافته مباشرة للفاتورة
+            </span>
           </div>
 
           <div className="flex flex-wrap gap-2">

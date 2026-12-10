@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Category, Item } from "@/modules/items/types";
+import { sanitizeBarcode } from "@/modules/items/barcode";
 import { parseAppError } from "@/modules/items/utils";
 import type { Supplier } from "@/modules/parties/types";
 import type { DraftPurchaseItem, ItemPurchaseHistory, PaymentMethod, PriceSuggestion, PurchaseDetail } from "@/modules/purchases/types";
@@ -263,7 +264,7 @@ export function PurchaseFormDialog({
       invoke<Item>("create_item", {
         payload: {
           name_ar: newItemValues.name.trim(),
-          barcode: newItemValues.barcode.trim() || null,
+          barcode: sanitizeBarcode(newItemValues.barcode) || null,
           category_id: newItemValues.categoryId
             ? Number(newItemValues.categoryId)
             : null,

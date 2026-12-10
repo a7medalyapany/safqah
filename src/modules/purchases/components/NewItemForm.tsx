@@ -10,6 +10,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { Category } from "@/modules/items/types";
+import { sanitizeBarcode } from "@/modules/items/barcode";
+import { BarcodeField } from "@/shared/components/BarcodeField";
 
 import { Field, FilterField } from "./PurchasePrimitives";
 
@@ -43,12 +45,12 @@ export function NewItemForm({
         value={values.name}
         onChange={(value) => onChange((current) => ({ ...current, name: value }))}
       />
-      <Field
-        label="الباركود"
+      <BarcodeField
         value={values.barcode}
         onChange={(value) =>
-          onChange((current) => ({ ...current, barcode: value }))
+          onChange((current) => ({ ...current, barcode: sanitizeBarcode(value) }))
         }
+        autoFocus
       />
       <FilterField label="التصنيف">
         <Select

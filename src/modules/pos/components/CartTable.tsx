@@ -19,6 +19,7 @@ export function CartTable({
   onUpdateLineDiscountPercent,
   onUpdateLineUnitPrice,
   onRemoveItem,
+  onRequestSearchFocus,
 }: {
   items: CartItem[];
   onUpdateQty: (itemId: number, qty: number) => void;
@@ -28,6 +29,7 @@ export function CartTable({
   ) => void;
   onUpdateLineUnitPrice: (itemId: number, unitPriceMillieme: number) => void;
   onRemoveItem: (itemId: number) => void;
+  onRequestSearchFocus?: () => void;
 }) {
   const commitLineUnitPrice = (
     item: CartItem,
@@ -101,6 +103,14 @@ export function CartTable({
                           Number(event.target.value) || 0,
                         )
                       }
+                      onKeyDown={(event) => {
+                        if (event.key !== "Enter") {
+                          return;
+                        }
+
+                        event.preventDefault();
+                        onRequestSearchFocus?.();
+                      }}
                     />
                   </TableCell>
                   <TableCell className="text-center">
@@ -125,11 +135,8 @@ export function CartTable({
                         }
 
                         event.preventDefault();
-                        commitLineUnitPrice(
-                          item,
-                          event.currentTarget.value,
-                          event.currentTarget,
-                        );
+                        event.currentTarget.blur();
+                        onRequestSearchFocus?.();
                       }}
                     />
                   </TableCell>
@@ -181,6 +188,15 @@ export function CartTable({
                           event.target.value = "0";
                           toast.error("قيمة الخصم غير صحيحة");
                         }
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key !== "Enter") {
+                          return;
+                        }
+
+                        event.preventDefault();
+                        event.currentTarget.blur();
+                        onRequestSearchFocus?.();
                       }}
                     />
                   </TableCell>

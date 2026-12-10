@@ -1,3 +1,4 @@
+import type { RefObject } from "react";
 import { UserRound, X } from "lucide-react";
 
 import { Input } from "@/components/ui/input";
@@ -13,6 +14,7 @@ export function CustomerPanel({
   customers,
   showResults,
   selectedCustomer,
+  inputRef,
 }: {
   customerSearch: string;
   customerId: number | null;
@@ -22,6 +24,7 @@ export function CustomerPanel({
   customers: Customer[];
   showResults: boolean;
   selectedCustomer: Customer | null;
+  inputRef?: RefObject<HTMLInputElement | null>;
 }) {
   return (
     <div className="space-y-3 rounded-2xl border p-4">
@@ -30,6 +33,7 @@ export function CustomerPanel({
         <div className="relative">
           <UserRound className="absolute inset-e-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
+            ref={inputRef}
             dir="rtl"
             className="pe-9"
             placeholder="اختر عميل (اختياري)"

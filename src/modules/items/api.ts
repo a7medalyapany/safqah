@@ -5,6 +5,14 @@ export function listCategories() {
   return invoke<Category[]>("list_categories");
 }
 
+export function getItemByBarcode(barcode: string) {
+  return invoke<Item>(
+    "get_item_by_barcode",
+    { barcode },
+    { toast: false, log: false },
+  );
+}
+
 export function listItems({
   search,
   categoryId,

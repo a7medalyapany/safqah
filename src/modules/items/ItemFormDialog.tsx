@@ -1,8 +1,10 @@
 import {
   useEffect,
+  useRef,
   useState,
   type FormEvent,
   type HTMLAttributes,
+  type Ref,
 } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Save } from "lucide-react";
@@ -25,37 +27,112 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { BarcodeField } from "@/shared/components/BarcodeField";
+import { getItemByBarcode } from "@/modules/items/api";
+import {
+  generateInternalEan13,
+  isValidBarcodeFormat,
+  sanitizeBarcode,
+} from "@/modules/items/barcode";
 import type { Category, Item, ItemFormValues } from "@/modules/items/types";
 import {
   parseAppError,
   toItemFormValues,
   toItemPayload,
 } from "@/modules/items/utils";
+import { useDebouncedValue } from "@/shared/hooks/useDebouncedValue";
 import { invoke } from "@/shared/utils/invoke";
 
 type ItemFormDialogProps = {
   item?: Item | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Pre-fills the barcode field when opened from a POS unknown-barcode scan. */
+  initialBarcode?: string;
+  onCreated?: (item: Item) => void;
+  onPrintBarcode?: (item: Item) => void;
 };
 
 export function ItemFormDialog({
   item,
   open,
   onOpenChange,
+  initialBarcode = "",
+  onCreated,
+  onPrintBarcode,
 }: ItemFormDialogProps) {
   const queryClient = useQueryClient();
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
   const [values, setValues] = useState<ItemFormValues>(toItemFormValues(item));
   const [barcodeError, setBarcodeError] = useState("");
+  const [barcodeOwner, setBarcodeOwner] = useState<Item | null>(null);
+  const [isGeneratingBarcode, setIsGeneratingBarcode] = useState(false);
 
   const isEdit = Boolean(item);
+  const initialBarcodeValue = sanitizeBarcode(initialBarcode);
+  const debouncedBarcode = useDebouncedValue(
+    sanitizeBarcode(values.barcode),
+    300,
+  );
 
   useEffect(() => {
-    if (open) {
-      setValues(toItemFormValues(item));
-      setBarcodeError("");
+    if (!open) {
+      return;
     }
-  }, [item, open]);
+
+    setValues({
+      ...toItemFormValues(item),
+      barcode: sanitizeBarcode(item?.barcode ?? initialBarcode),
+    });
+    setBarcodeError("");
+    setBarcodeOwner(null);
+  }, [initialBarcode, item, open]);
+
+  useEffect(() => {
+    if (!open || isEdit || !initialBarcodeValue) {
+      return;
+    }
+
+    const frame = window.requestAnimationFrame(() => {
+      nameInputRef.current?.focus();
+    });
+
+    return () => window.cancelAnimationFrame(frame);
+  }, [initialBarcodeValue, isEdit, open]);
+
+  // Warn before saving when the scanned barcode already belongs to an item.
+  // The backend still enforces uniqueness; this is just faster feedback.
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+
+    const barcode = debouncedBarcode;
+    if (!barcode) {
+      setBarcodeOwner(null);
+      return;
+    }
+
+    let cancelled = false;
+
+    getItemByBarcode(barcode)
+      .then((found) => {
+        if (cancelled) {
+          return;
+        }
+
+        setBarcodeOwner(found.id === item?.id ? null : found);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setBarcodeOwner(null);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [debouncedBarcode, item?.id, open]);
 
   const categoriesQuery = useQuery({
     queryKey: ["categories"],
@@ -81,11 +158,28 @@ export function ItemFormDialog({
 
       return invoke<Item>("create_item", { payload }, { toast: false });
     },
-    onSuccess: async () => {
+    onSuccess: async (savedItem) => {
       await queryClient.invalidateQueries({ queryKey: ["items"] });
       await queryClient.invalidateQueries({ queryKey: ["items-stats"] });
       await queryClient.invalidateQueries({ queryKey: ["pos-items"] });
-      toast.success(isEdit ? "تم تحديث الصنف بنجاح" : "تم إضافة الصنف بنجاح");
+
+      if (!isEdit) {
+        onCreated?.(savedItem);
+      }
+
+      const canPrint = Boolean(savedItem.barcode) && Boolean(onPrintBarcode);
+
+      toast.success(
+        isEdit ? "تم تحديث الصنف بنجاح" : "تم إضافة الصنف بنجاح",
+        canPrint && onPrintBarcode
+          ? {
+              action: {
+                label: "طباعة الباركود",
+                onClick: () => onPrintBarcode(savedItem),
+              },
+            }
+          : undefined,
+      );
       onOpenChange(false);
     },
     onError: (error) => {
@@ -101,12 +195,63 @@ export function ItemFormDialog({
   });
 
   const handleChange = (field: keyof ItemFormValues, value: string) => {
-    setValues((current) => ({ ...current, [field]: value }));
+    setValues((current) => ({
+      ...current,
+      [field]: field === "barcode" ? sanitizeBarcode(value) : value,
+    }));
 
-    if (field === "barcode" && barcodeError) {
+    if (field === "barcode") {
       setBarcodeError("");
+      setBarcodeOwner(null);
     }
   };
+
+  const handleGenerateBarcode = async () => {
+    setIsGeneratingBarcode(true);
+
+    try {
+      for (let attempt = 0; attempt < 8; attempt += 1) {
+        const candidate = generateInternalEan13();
+
+        try {
+          const existing = await getItemByBarcode(candidate);
+
+          if (existing.id === item?.id) {
+            setValues((current) => ({ ...current, barcode: candidate }));
+            setBarcodeOwner(null);
+            setBarcodeError("");
+            toast.success("تم توليد باركود داخلي");
+            return;
+          }
+        } catch (error) {
+          if (parseAppError(error).code === "NOT_FOUND") {
+            setValues((current) => ({ ...current, barcode: candidate }));
+            setBarcodeOwner(null);
+            setBarcodeError("");
+            toast.success("تم توليد باركود داخلي");
+            return;
+          }
+
+          throw error;
+        }
+      }
+
+      toast.error("تعذر توليد باركود فريد، حاول مرة أخرى");
+    } catch (error) {
+      toast.error(parseAppError(error).message_ar);
+    } finally {
+      setIsGeneratingBarcode(false);
+    }
+  };
+
+  const formatError =
+    values.barcode && !isValidBarcodeFormat(values.barcode)
+      ? "الباركود يحتوي على رموز غير صالحة"
+      : "";
+  const ownerError = barcodeOwner
+    ? `الباركود مسجل للصنف: ${barcodeOwner.name_ar}`
+    : "";
+  const displayedBarcodeError = barcodeError || formatError || ownerError;
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -122,6 +267,16 @@ export function ItemFormDialog({
       return;
     }
 
+    if (formatError) {
+      setBarcodeError(formatError);
+      return;
+    }
+
+    if (barcodeOwner) {
+      setBarcodeError(ownerError);
+      return;
+    }
+
     mutation.mutate();
   };
 
@@ -133,7 +288,7 @@ export function ItemFormDialog({
             {isEdit ? "تعديل بيانات الصنف" : "إضافة صنف جديد"}
           </DialogTitle>
           <DialogDescription>
-            أدخل بيانات الصنف ثم احفظ التغييرات.
+            امسح باركود العبوة أو أدخله يدويًا، ثم أكمل بيانات الصنف واحفظ.
           </DialogDescription>
         </DialogHeader>
 
@@ -143,13 +298,17 @@ export function ItemFormDialog({
               label="اسم الصنف *"
               value={values.name_ar}
               onChange={(value) => handleChange("name_ar", value)}
+              inputRef={nameInputRef}
               required
             />
-            <Field
-              label="الباركود"
+            <BarcodeField
               value={values.barcode}
               onChange={(value) => handleChange("barcode", value)}
-              error={barcodeError}
+              error={displayedBarcodeError}
+              autoFocus={open && !isEdit && !initialBarcodeValue}
+              onEnter={() => nameInputRef.current?.focus()}
+              onGenerate={() => void handleGenerateBarcode()}
+              isGenerating={isGeneratingBarcode}
             />
             <SelectField
               label="التصنيف"
@@ -251,6 +410,7 @@ type FieldProps = {
   min?: string;
   step?: string;
   inputMode?: HTMLAttributes<HTMLInputElement>["inputMode"];
+  inputRef?: Ref<HTMLInputElement>;
 };
 
 function Field({
@@ -263,11 +423,13 @@ function Field({
   min,
   step,
   inputMode,
+  inputRef,
 }: FieldProps) {
   return (
     <label className="space-y-2 text-right">
       <span className="block text-sm font-medium text-foreground">{label}</span>
       <Input
+        ref={inputRef}
         dir="rtl"
         type={type}
         min={min}

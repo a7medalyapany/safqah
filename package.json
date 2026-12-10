@@ -10,6 +10,8 @@
     "test": "vitest run",
     "preview": "vite preview",
     "verify:bundle": "vite build && node scripts/verify-reports-bundle.mjs",
+    "verify:pos": "vite build && node scripts/verify-pos-barcode.mjs",
+    "verify:smoke": "vite build && node scripts/smoke-e2e.mjs",
     "verify:win7-css": "npm run build:win7 && node scripts/verify-win7-css.mjs",
     "verify:win7-render": "node scripts/verify-win7-render.mjs",
     "verify:win7-arch": "node scripts/verify-win7-arch.mjs",

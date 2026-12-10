@@ -1,4 +1,5 @@
 import type { Item, ItemFormValues } from "@/modules/items/types";
+import { sanitizeBarcode } from "@/modules/items/barcode";
 import type { AppErrorShape } from "@/shared/types/errors";
 import { toMillieme } from "@/shared/utils/money";
 
@@ -37,7 +38,7 @@ export function toItemFormValues(item?: Item | null): ItemFormValues {
 export function toItemPayload(values: ItemFormValues) {
   return {
     name_ar: values.name_ar.trim(),
-    barcode: values.barcode.trim() || null,
+    barcode: sanitizeBarcode(values.barcode) || null,
     category_id: values.category_id ? Number(values.category_id) : null,
     buy_price_millieme: toMillieme(values.buy_price),
     sell_price_millieme: toMillieme(values.sell_price),
