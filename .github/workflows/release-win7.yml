@@ -147,6 +147,23 @@ jobs:
       - name: Verify Chromium 109 stylesheet
         run: node scripts/verify-win7-css.mjs
 
+      - name: Package app for smoke testing
+        if: env.RUNTIME_CONFIGURED != 'true'
+        shell: pwsh
+        run: |
+          $exe = "src-tauri/target/${{ env.TARGET }}/release/safqah.exe"
+          if (-not (Test-Path $exe)) { throw "Missing $exe" }
+          Compress-Archive -Path $exe -DestinationPath "safqah-win7-${{ env.TARGET }}.zip" -Force
+
+      - name: Upload app for smoke testing
+        if: env.RUNTIME_CONFIGURED != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: safqah-win7-${{ env.TARGET }}-app
+          path: safqah-win7-${{ env.TARGET }}.zip
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Explain skipped installer
         if: env.RUNTIME_CONFIGURED != 'true'
         shell: pwsh

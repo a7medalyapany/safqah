@@ -220,7 +220,17 @@ Optional but recommended — run the stylesheet in the actual engine:
 CHROMIUM_EXECUTABLE=/path/to/chromium-109/chrome npm run verify:win7-render
 ```
 
-### 2. After the Windows build (before shipping)
+### 2. Any Windows 10/11 machine (no installer)
+
+A compile-only CI run (no WebView2 109 runtime configured) uploads
+`safqah-win7-i686-win7-windows-msvc-app.zip` from the run's **Artifacts**
+section. Extract `safqah.exe` and run it: it is the real 32-bit Win7 binary,
+but it uses the machine's system WebView2 instead of the bundled 109 runtime.
+This is the quickest way to exercise the UI, database and printing before
+touching a VM. It does **not** prove Win7 compatibility; the WebView2 runtime
+and OS APIs still need the VM test.
+
+### 3. After the Windows build (before shipping)
 
 ```powershell
 node scripts/verify-win7-arch.mjs --target i686-win7-windows-msvc --require-runtime
@@ -236,7 +246,7 @@ Also confirm the installer name contains `_x86-`:
 src-tauri/target/i686-win7-windows-msvc/release/bundle/nsis/Safqah POS_0.2.1_x86-setup.exe
 ```
 
-### 3. On a real Windows 7 SP1 32-bit VM
+### 4. On a real Windows 7 SP1 32-bit VM
 
 Install the prerequisites above, run the installer, then follow the smoke test
 below. This is the only step that proves WebView2, the installer and printing
