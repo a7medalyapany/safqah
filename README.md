@@ -299,6 +299,9 @@ npm run tauri dev
 npm run tauri build
 ```
 
+> Windows 7 POS terminals need the separate frozen build flavor (Tauri 2.11 +
+> WebView2 109). See [`docs/win7-legacy-build.md`](docs/win7-legacy-build.md).
+
 ---
 
 ## Database Location

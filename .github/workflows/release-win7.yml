@@ -1,0 +1,126 @@
+name: Release (Windows 7 legacy)
+
+# Produces a Windows 7 SP1 installer from the pinned Tauri 2.11 / Chromium 109
+# toolchain. This is intentionally a manual workflow: the main release pipeline
+# keeps building the supported Windows 10/11 target.
+#
+# The default target is 32-bit (i686), matching the Windows 7 POS machines.
+#
+# Required repository variables (Settings → Secrets and variables → Actions →
+# Variables):
+#   WEBVIEW2_109_RUNTIME_X86_URL  - zip/cab of the WebView2 109 x86 fixed runtime
+#   WEBVIEW2_109_RUNTIME_X64_URL  - same for x64 (only needed for x64 builds)
+#
+# See docs/win7-legacy-build.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Rust target triple"
+        type: choice
+        default: i686-win7-windows-msvc
+        options:
+          - i686-win7-windows-msvc
+          - x86_64-win7-windows-msvc
+      nightly:
+        description: "Nightly toolchain known to build the win7 std"
+        type: string
+        default: nightly-2025-09-28
+
+permissions:
+  contents: read
+
+concurrency:
+  group: win7-${{ inputs.target }}
+  cancel-in-progress: false
+
+jobs:
+  build-win7:
+    name: Build ${{ inputs.target }}
+    runs-on: windows-latest
+    env:
+      RUSTUP_TOOLCHAIN: ${{ inputs.nightly }}
+      # Both are exposed so the staging step can pick the one that matches the
+      # requested architecture and fail loudly instead of silently using the
+      # wrong runtime.
+      WEBVIEW2_X64_URL: ${{ vars.WEBVIEW2_109_RUNTIME_X64_URL }}
+      WEBVIEW2_X86_URL: ${{ vars.WEBVIEW2_109_RUNTIME_X86_URL }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Verify Windows 7 dependency lock
+        run: npm run verify:win7-deps
+
+      - name: Install Rust nightly + rust-src
+        run: rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal --component rust-src
+
+      - name: Stage WebView2 109 fixed runtime
+        shell: pwsh
+        run: |
+          $isX86 = "${{ inputs.target }}".StartsWith("i686")
+          $urlName = if ($isX86) { "WEBVIEW2_109_RUNTIME_X86_URL" } else { "WEBVIEW2_109_RUNTIME_X64_URL" }
+          $url = if ($isX86) { $env:WEBVIEW2_X86_URL } else { $env:WEBVIEW2_X64_URL }
+
+          if (-not $url) {
+            throw "Missing $urlName repository variable. See docs/win7-legacy-build.md."
+          }
+
+          $dest = "src-tauri/win7/webview2-runtime"
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          $archive = Join-Path $env:RUNNER_TEMP "webview2-109"
+
+          if ($url -match '\.cab(\?.*)?$') {
+            Invoke-WebRequest -Uri $url -OutFile "$archive.cab"
+            & expand.exe "$archive.cab" -F:* $dest | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "expand.exe failed with exit code $LASTEXITCODE." }
+          } else {
+            Invoke-WebRequest -Uri $url -OutFile "$archive.zip"
+            Expand-Archive -Path "$archive.zip" -DestinationPath $dest -Force
+          }
+
+          $exe = Get-ChildItem $dest -Recurse -Filter msedgewebview2.exe | Select-Object -First 1
+          if (-not $exe) { throw "The WebView2 runtime archive does not contain msedgewebview2.exe." }
+
+          # A zip often has a single top-level folder; flatten it so the fixed
+          # runtime path in tauri.win7.conf.json points at the actual files.
+          $root = (Resolve-Path $dest).Path
+          if ($exe.DirectoryName -ne $root) {
+            Get-ChildItem $exe.DirectoryName -Force | Move-Item -Destination $root -Force
+          }
+
+      - name: Build NSIS installer
+        run: >
+          npx tauri build
+          --target ${{ inputs.target }}
+          --bundles nsis
+          --config src-tauri/tauri.win7.conf.json
+          -- --locked -Z build-std=std,panic_abort
+
+      - name: Verify binary and WebView2 architecture
+        run: >
+          node scripts/verify-win7-arch.mjs
+          --target ${{ inputs.target }}
+          --require-runtime
+
+      - name: Verify Chromium 109 stylesheet
+        run: node scripts/verify-win7-css.mjs
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: safqah-win7-${{ inputs.target }}
+          path: src-tauri/target/${{ inputs.target }}/release/bundle/nsis/*.exe
+          if-no-files-found: error
+          retention-days: 14
