@@ -81,6 +81,16 @@ cabextract -d src-tauri/win7/webview2-runtime Microsoft.WebView2.FixedVersionRun
 `src-tauri/win7/webview2-runtime/msedgewebview2.exe` must exist directly in that
 folder. The folder is gitignored (~150 MB).
 
+If you no longer have the cab, the runtime is still present on any machine that
+runs 109, under
+`C:\Program Files (x86)\Microsoft\EdgeWebView\Application\109.0.1518.140`.
+Zip that folder so `msedgewebview2.exe` is at the top level, then check
+`(Get-Item msedgewebview2.exe).VersionInfo.ProductVersion` before using it.
+
+To use the runtime in CI, upload the cab/zip where the runner can read it
+anonymously (public release asset or internal HTTPS server) and set
+`WEBVIEW2_109_RUNTIME_X86_URL` to that URL.
+
 ### Alternative: preinstall the runtime
 
 If you already install the 109 Evergreen runtime on every Win7 machine, change
@@ -167,6 +177,11 @@ and variables → Actions → Variables):
 - `WEBVIEW2_109_RUNTIME_X86_URL` — a zip or cab of the **x86** 109 fixed runtime (required)
 - `WEBVIEW2_109_RUNTIME_X64_URL` — only required if you select the x64 target
 
+The URL is fetched with a plain `Invoke-WebRequest` on a GitHub-hosted runner,
+so it must be reachable **without authentication**. A release asset in a public
+repository or an internal HTTPS file server both work; a private repository's
+release asset does not.
+
 The workflow:
 
 1. runs `npm ci` and `npm run verify:win7-deps`,
@@ -177,7 +192,8 @@ The workflow:
 5. verifies the binary (and, when bundled, the WebView2 runtime) is 32-bit
    (`verify-win7-arch.mjs`),
 6. verifies the generated stylesheet, and
-7. when a runtime is configured, uploads the NSIS installer as an artifact.
+7. uploads artifacts: the NSIS installer when a runtime is configured,
+   otherwise the raw `safqah.exe` for smoke testing on Windows 10/11.
 
 It does not create a GitHub release, so the normal `Release` workflow (Windows
 10/11, MSI) stays untouched.

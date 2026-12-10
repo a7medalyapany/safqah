@@ -38,6 +38,10 @@ on:
   push:
     branches:
       - win7-legacy
+    # Documentation-only changes do not need an 11-minute Windows build.
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
 
 permissions:
   contents: read
