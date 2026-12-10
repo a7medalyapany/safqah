@@ -301,15 +301,17 @@ export function ItemFormDialog({
               inputRef={nameInputRef}
               required
             />
-            <BarcodeField
-              value={values.barcode}
-              onChange={(value) => handleChange("barcode", value)}
-              error={displayedBarcodeError}
-              autoFocus={open && !isEdit && !initialBarcodeValue}
-              onEnter={() => nameInputRef.current?.focus()}
-              onGenerate={() => void handleGenerateBarcode()}
-              isGenerating={isGeneratingBarcode}
-            />
+            <div className="md:col-span-2">
+              <BarcodeField
+                value={values.barcode}
+                onChange={(value) => handleChange("barcode", value)}
+                error={displayedBarcodeError}
+                autoFocus={open && !isEdit && !initialBarcodeValue}
+                onEnter={() => nameInputRef.current?.focus()}
+                onGenerate={() => void handleGenerateBarcode()}
+                isGenerating={isGeneratingBarcode}
+              />
+            </div>
             <SelectField
               label="التصنيف"
               value={values.category_id}
