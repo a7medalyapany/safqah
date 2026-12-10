@@ -29,7 +29,12 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sqlx = { version = "0.8", features = ["runtime-tokio", "sqlite", "migrate", "chrono"] }
 tokio = { version = "1", features = ["full"] }
-dirs = "5"
+# Keep this on 6.x: dirs 5 -> dirs-sys 0.4 -> windows-sys 0.48, whose
+# windows_i686_msvc build script only emits its native link path for the
+# stock `i686-pc-windows-msvc` triple. The win7 triple is different, so the
+# linker cannot find `windows.0.48.5.lib` (LNK1181). dirs 6 uses
+# windows-sys 0.61, which has no per-triple import libs.
+dirs = "6"
 chrono = { version = "0.4", features = ["serde"] }
 argon2 = "0.5"
 rand = "0.8"

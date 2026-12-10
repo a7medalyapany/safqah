@@ -9,6 +9,11 @@
  * The CLI is a build tool and is allowed to be newer: the Rust crates decide
  * the produced binary's Windows baseline, while tauri-cli >= 2.12 is required
  * to honor `CARGO_BUILD_TARGET` (needed for tier-3 win7 targets).
+ *
+ * `dirs-sys` must stay >= 0.5. 0.4 (pulled by dirs 5) depends on windows-sys
+ * 0.48, whose `windows_i686_msvc` build script only emits its native link path
+ * when TARGET is the stock `i686-pc-windows-msvc` triple. With the win7 triple
+ * the linker then cannot find `windows.0.48.5.lib` (LNK1181).
  */
 
 import { readFileSync } from "node:fs";
@@ -88,13 +93,28 @@ console.log(
 );
 if (!cliOk) failures.push("@tauri-apps/cli must be >= 2.12");
 
+const dirsSys = cargo.get("dirs-sys") ?? [];
+const oldDirsSys = dirsSys.filter((version) => {
+  const [major, minor] = version.split(".").map(Number);
+  return major === 0 && minor < 5;
+});
+const dirsSysOk = oldDirsSys.length === 0;
+console.log(
+  `  ${dirsSysOk ? "✓" : "✗"} dirs-sys       ${dirsSys.join(", ") || "missing"} (need >= 0.5)`,
+);
+if (!dirsSysOk) {
+  failures.push(
+    "dirs-sys must be >= 0.5 (dirs 5 pulls windows-sys 0.48, which cannot link on the win7 triple)",
+  );
+}
+
 if (failures.length > 0) {
   console.error(
     "\nThe tree is no longer Windows 7 compatible:\n" +
       failures.map((failure) => `  - ${failure}`).join("\n") +
       "\n\nTauri 2.12+ dropped Windows 7. Restore the 2.11.x Rust lock (or run " +
       "`cargo update -p tauri --precise 2.11.2`) before building the win7 " +
-      "flavor. The npm CLI must be >= 2.12.",
+      "flavor. The npm CLI must be >= 2.12 and `dirs` must stay on 6.x.",
   );
   process.exit(1);
 }

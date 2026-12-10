@@ -370,9 +370,14 @@ A real Win7 VM is still required for WebView2, the installer and printing.
 
 - **Never run `cargo update` or `npm update` on this branch.**
 - `src-tauri/Cargo.toml` pins `tauri = "=2.11.2"` and `tauri-build = "=2.6.2"`;
-  `package.json` pins `@tauri-apps/cli` to `2.11.2`. Do not widen these ranges.
+  `package.json` pins `@tauri-apps/cli` to `2.13.0`. Do not widen the Rust ranges.
 - Tauri 2.12+ cannot be used. `npm run verify:win7-deps` fails if
-  `tauri`/`wry`/`webview2-com`/`windows`/`@tauri-apps/cli` leave the 2.11 line.
+  `tauri`/`wry`/`webview2-com`/`windows` leave the 2.11 line, if the CLI drops
+  below 2.12, or if `dirs-sys` drops below 0.5.
+- Keep `dirs = "6"` in `src-tauri/Cargo.toml`. `dirs` 5 pulls `dirs-sys` 0.4 →
+  `windows-sys` 0.48, whose `windows_i686_msvc` build script only links its
+  import library for the stock `i686-pc-windows-msvc` triple and fails with
+  `LNK1181: cannot open input file 'windows.0.48.5.lib'` on the win7 triple.
 - If a security fix must be backported, pin the exact patch, rebuild, and re-run
   the full Win7 smoke test.
 - The last known-good nightly for the Win7 `std` is `nightly-2025-09-28`; the
@@ -390,8 +395,11 @@ A real Win7 VM is still required for WebView2, the installer and printing.
 | App launches but has no colors | The Win7 CSS plugin did not run. Run `npm run verify:win7-css`; make sure the build used `vite.win7.config.ts`. |
 | `entry point not found` at startup | The binary was built for the Win10 baseline (wrong target/toolchain), or the WebView2 109 runtime is missing/mismatched (x64 vs x86). |
 | `not a valid Win32 application` on launch | The app or runtime is 64-bit but the OS is 32-bit. Run `verify:win7-arch`; stage the x86 runtime and build `i686-win7-windows-msvc`. |
+| `Target i686-win7-windows-msvc does not exist` | Win7 targets are Tier 3 and absent from `rustup target list`, so `tauri build --target` rejects them. Set `CARGO_BUILD_TARGET` instead (see Local build). |
+| `LNK1181: cannot open input file 'windows.0.48.5.lib'` | `dirs` fell back to 5.x → `dirs-sys` 0.4 → `windows-sys` 0.48, whose import-lib build script only knows the stock triple. Keep `dirs = "6"` and run `npm run verify:win7-deps`. |
+| `error: unexpected --cfg target_vendor="pc"` | rustc denies explicit built-in cfgs. Keep `-A explicit_builtin_cfgs_in_flags` in `RUSTFLAGS`. |
 | Fixed runtime not found during bundling | `src-tauri/win7/webview2-runtime/msedgewebview2.exe` is missing or the path in `tauri.win7.conf.json` is wrong. |
-| Bundler refuses the Win7 triple | Build the frontend, run `cargo +nightly build --release --target <triple> -Z build-std=std,panic_abort`, then `npx tauri bundle --target <triple>` (with the same `--config`). |
+| Bundler refuses the Win7 triple | The CLI must be >= 2.12 and the target must come from `CARGO_BUILD_TARGET`, not `--target`. Build the frontend, run `cargo +nightly build --release -Z build-std=std,panic_abort`, then `npx tauri bundle --config src-tauri/tauri.win7.conf.json`. |
 
 ---
 
