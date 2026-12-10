@@ -57,7 +57,7 @@ env:
   # `ctor` gate their MSVC link sections on `target_vendor = "pc"` and fail to
   # compile otherwise. Add the `pc` cfg on top of the built-in one; the target
   # is a normal MSVC/Windows target, the vendor string is only a marker.
-  RUSTFLAGS: '--cfg target_vendor="pc"'
+  RUSTFLAGS: '--cfg target_vendor="pc" -A explicit_builtin_cfgs_in_flags'
   RUSTUP_TOOLCHAIN: ${{ inputs.nightly || 'nightly-2025-09-28' }}
   # Both URLs are exposed so the staging step picks the one that matches the
   # target and fails loudly instead of silently using the wrong runtime.

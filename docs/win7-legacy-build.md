@@ -114,7 +114,7 @@ $env:CARGO_BUILD_TARGET = "i686-win7-windows-msvc"
 # The win7 target reports target_vendor = "win7"; crates such as `ctor`
 # only enable their MSVC link sections for target_vendor = "pc". Add the
 # cfg the target is really using (it is a normal Windows MSVC target).
-$env:RUSTFLAGS = '--cfg target_vendor="pc"'
+$env:RUSTFLAGS = '--cfg target_vendor="pc" -A explicit_builtin_cfgs_in_flags'
 
 npx tauri build `
   --bundles nsis `
