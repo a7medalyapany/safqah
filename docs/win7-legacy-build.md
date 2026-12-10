@@ -16,7 +16,7 @@ Keep this build separate from the main release pipeline.
 | --- | --- | --- |
 | Tauri | 2.12+ dropped Windows 7 | `2.11.x` (last release with Win7 support) |
 | Rust | 1.78+ raises the OS baseline to Windows 10 | `i686-win7-windows-msvc` (default) / `x86_64-win7-windows-msvc` (Tier 3, `build-std`) |
-| WebView2 | current Evergreen runtime | `109.0.1518.140` is the last Win7-compatible runtime (Chromium 109) |
+| WebView2 | current Evergreen runtime | the 109 line is the last Win7-compatible runtime (Chromium 109); the last **fixed-version** build is `109.0.1518.78` |
 | Tailwind CSS | v4 emits `oklch()` / `lab()` / `color-mix()` | Chromium 109 supports none of them |
 | Installer | MSI downloads the current WebView2 bootstrapper | NSIS + a bundled 109 fixed runtime |
 
@@ -58,38 +58,49 @@ You do **not** build on Windows 7.
 
 ## One-time: obtain the WebView2 109 fixed runtime
 
-Microsoft stopped shipping the 109 runtime through the Evergreen bootstrapper
-and its fixed-version download page only serves current versions. Archive the
-last Win7-compatible fixed runtime for **x86** (for example
-`Microsoft.WebView2.FixedVersionRuntime.109.0.1518.140.x86.cab`) and keep it in
-your own artifact storage. Redistribution is covered by the WebView2
-distribution terms; keep the license files that ship with the runtime.
+Microsoft stopped shipping 109 through the Evergreen bootstrapper and the
+fixed-version download page only serves current versions. `109.0.1518.140` was
+an **Evergreen update**, not a fixed-version build, so the last fixed runtime on
+the 109 line — and the one this branch uses — is `109.0.1518.78`.
+
+The known-good archive is
+`Microsoft.WebView2.FixedVersionRuntime.109.0.1518.78.x86.cab`:
+
+- source: <https://github.com/westinyang/WebView2RuntimeArchive/releases/tag/109.0.1518.78>
+- SHA-256: `c507e0df03fe941f6669b74faf713545708653d568d1dce1e683cbe707382253`
+- `msedgewebview2.exe` must report product version `109.0.1518.78` and be i386
+
+Redistribution is covered by the WebView2 distribution terms; keep the license
+files that ship with the runtime.
 
 Extract it with `expand.exe` on Windows:
 
 ```powershell
-expand.exe Microsoft.WebView2.FixedVersionRuntime.109.0.1518.140.x86.cab `
+expand.exe Microsoft.WebView2.FixedVersionRuntime.109.0.1518.78.x86.cab `
   -F:* src-tauri/win7/webview2-runtime
 ```
 
-Or with `cabextract` on Linux:
+Or with `7z` / `cabextract` on Linux:
 
 ```bash
-cabextract -d src-tauri/win7/webview2-runtime Microsoft.WebView2.FixedVersionRuntime.109.0.1518.140.x86.cab
+7z x -osrc-tauri/win7/webview2-runtime Microsoft.WebView2.FixedVersionRuntime.109.0.1518.78.x86.cab
 ```
 
-`src-tauri/win7/webview2-runtime/msedgewebview2.exe` must exist directly in that
-folder. The folder is gitignored (~150 MB).
+The cab extracts into a versioned subfolder. `src-tauri/win7/webview2-runtime/msedgewebview2.exe`
+must end up directly in that folder, so move the subfolder's contents up one
+level (the CI staging step does this automatically). The folder is gitignored.
 
-If you no longer have the cab, the runtime is still present on any machine that
+If you no longer have the cab, the runtime is also present on any machine that
 runs 109, under
-`C:\Program Files (x86)\Microsoft\EdgeWebView\Application\109.0.1518.140`.
+`C:\Program Files (x86)\Microsoft\EdgeWebView\Application\109.0.1518.78`.
 Zip that folder so `msedgewebview2.exe` is at the top level, then check
 `(Get-Item msedgewebview2.exe).VersionInfo.ProductVersion` before using it.
 
 To use the runtime in CI, upload the cab/zip where the runner can read it
 anonymously (public release asset or internal HTTPS server) and set
-`WEBVIEW2_109_RUNTIME_X86_URL` to that URL.
+`WEBVIEW2_109_RUNTIME_X86_URL` to that URL. Also set
+`WEBVIEW2_109_RUNTIME_X86_SHA256` so a replaced or corrupted archive fails the
+build instead of shipping.
 
 ### Alternative: preinstall the runtime
 
@@ -175,7 +186,15 @@ Before the first installer run, add repository variables (Settings → Secrets
 and variables → Actions → Variables):
 
 - `WEBVIEW2_109_RUNTIME_X86_URL` — a zip or cab of the **x86** 109 fixed runtime (required)
-- `WEBVIEW2_109_RUNTIME_X64_URL` — only required if you select the x64 target
+- `WEBVIEW2_109_RUNTIME_X86_SHA256` — SHA-256 of that archive (strongly recommended)
+- `WEBVIEW2_109_RUNTIME_X64_URL` / `..._X64_SHA256` — only for the x64 target
+
+The known-good x86 values for this branch:
+
+```text
+URL    https://github.com/westinyang/WebView2RuntimeArchive/releases/download/109.0.1518.78/Microsoft.WebView2.FixedVersionRuntime.109.0.1518.78.x86.cab
+SHA256 c507e0df03fe941f6669b74faf713545708653d568d1dce1e683cbe707382253
+```
 
 The URL is fetched with a plain `Invoke-WebRequest` on a GitHub-hosted runner,
 so it must be reachable **without authentication**. A release asset in a public
@@ -280,7 +299,7 @@ Get-PEArch "$app\safqah.exe"                       # expect x86 (32-bit)
 Get-PEArch "$app\win7\webview2-runtime\msedgewebview2.exe"   # expect x86 (32-bit)
 
 (Get-Item "$app\win7\webview2-runtime\msedgewebview2.exe").VersionInfo.ProductVersion
-# expect 109.0.1518.140
+# expect 109.0.1518.78
 ```
 
 `Get-PEArch` is the small helper below. On a 32-bit OS a 64-bit executable

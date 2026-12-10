@@ -67,6 +67,11 @@ env:
   # target and fails loudly instead of silently using the wrong runtime.
   WEBVIEW2_X64_URL: ${{ vars.WEBVIEW2_109_RUNTIME_X64_URL }}
   WEBVIEW2_X86_URL: ${{ vars.WEBVIEW2_109_RUNTIME_X86_URL }}
+  # Optional: pin the archive hash so a replaced URL or a corrupted download
+  # fails the build instead of shipping a bad runtime. The x86 fallback is the
+  # known-good 109.0.1518.78 cab; override the variable to use another archive.
+  WEBVIEW2_X64_SHA256: ${{ vars.WEBVIEW2_109_RUNTIME_X64_SHA256 }}
+  WEBVIEW2_X86_SHA256: ${{ vars.WEBVIEW2_109_RUNTIME_X86_SHA256 || 'c507e0df03fe941f6669b74faf713545708653d568d1dce1e683cbe707382253' }}
   # Without any runtime configured the job still compiles and verifies the app.
   RUNTIME_CONFIGURED: ${{ vars.WEBVIEW2_109_RUNTIME_X86_URL != '' || vars.WEBVIEW2_109_RUNTIME_X64_URL != '' }}
 
@@ -103,27 +108,49 @@ jobs:
           $url = if ($isX86) { $env:WEBVIEW2_X86_URL } else { $env:WEBVIEW2_X64_URL }
           if (-not $url) { throw "Missing $urlName repository variable. See docs/win7-legacy-build.md." }
 
+          $download = Join-Path $env:RUNNER_TEMP "webview2-109-download"
+          $extract = Join-Path $env:RUNNER_TEMP "webview2-109-extract"
           $dest = "src-tauri/win7/webview2-runtime"
-          New-Item -ItemType Directory -Force -Path $dest | Out-Null
-          $archive = Join-Path $env:RUNNER_TEMP "webview2-109"
+          Remove-Item "$download*", $extract -Recurse -Force -ErrorAction SilentlyContinue
 
           if ($url -match '\.cab(\?.*)?$') {
-            Invoke-WebRequest -Uri $url -OutFile "$archive.cab"
-            & expand.exe "$archive.cab" -F:* $dest | Out-Null
-            if ($LASTEXITCODE -ne 0) { throw "expand.exe failed with exit code $LASTEXITCODE." }
+            Invoke-WebRequest -Uri $url -OutFile "$download.cab"
+            $archive = "$download.cab"
           } else {
-            Invoke-WebRequest -Uri $url -OutFile "$archive.zip"
-            Expand-Archive -Path "$archive.zip" -DestinationPath $dest -Force
+            Invoke-WebRequest -Uri $url -OutFile "$download.zip"
+            $archive = "$download.zip"
           }
 
-          $exe = Get-ChildItem $dest -Recurse -Filter msedgewebview2.exe | Select-Object -First 1
+          $expected = if ($isX86) { $env:WEBVIEW2_X86_SHA256 } else { $env:WEBVIEW2_X64_SHA256 }
+          $actual = (Get-FileHash -Algorithm SHA256 -Path $archive).Hash.ToLower()
+          if ($expected) {
+            if ($actual -ne $expected.ToLower()) {
+              throw "WebView2 runtime SHA256 mismatch: got $actual, expected $expected."
+            }
+            Write-Output "Runtime SHA256 verified: $actual"
+          } else {
+            Write-Warning "No runtime SHA256 variable set; the archive was not hash-verified."
+          }
+
+          New-Item -ItemType Directory -Force -Path $extract | Out-Null
+          if ($archive -like "*.cab") {
+            & expand.exe $archive -F:* $extract | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "expand.exe failed with exit code $LASTEXITCODE." }
+          } else {
+            Expand-Archive -Path $archive -DestinationPath $extract -Force
+          }
+
+          $exe = Get-ChildItem $extract -Recurse -Filter msedgewebview2.exe | Select-Object -First 1
           if (-not $exe) { throw "The $urlName archive does not contain msedgewebview2.exe." }
 
-          # A zip often has a single top-level folder; flatten it so the fixed
-          # runtime path in tauri.win7.conf.json points at the actual files.
-          $root = (Resolve-Path $dest).Path
-          if ($exe.DirectoryName -ne $root) {
-            Get-ChildItem $exe.DirectoryName -Force | Move-Item -Destination $root -Force
+          # Cabs (and nupkgs) nest the runtime under a versioned folder. Copy the
+          # directory that actually holds msedgewebview2.exe so the fixed runtime
+          # path in tauri.win7.conf.json points at the files, not a subfolder.
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          Get-ChildItem $dest -Force | Remove-Item -Recurse -Force
+          Get-ChildItem -LiteralPath $exe.DirectoryName -Force | Copy-Item -Destination $dest -Recurse -Force
+          if (-not (Test-Path (Join-Path $dest "msedgewebview2.exe"))) {
+            throw "Failed to flatten the WebView2 runtime into $dest."
           }
 
       - name: Build NSIS installer
