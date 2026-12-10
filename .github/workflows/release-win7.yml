@@ -49,6 +49,10 @@ concurrency:
 env:
   # `inputs` is empty on push, so fall back to the 32-bit defaults.
   TARGET: ${{ inputs.target || 'i686-win7-windows-msvc' }}
+  # Tier-3 targets are not in `rustup target list`, so `tauri build --target`
+  # rejects them. Cargo (and tauri-cli >= 2.12) read the default target from
+  # this variable instead, which avoids the rustup validation entirely.
+  CARGO_BUILD_TARGET: ${{ inputs.target || 'i686-win7-windows-msvc' }}
   RUSTUP_TOOLCHAIN: ${{ inputs.nightly || 'nightly-2025-09-28' }}
   # Both URLs are exposed so the staging step picks the one that matches the
   # target and fails loudly instead of silently using the wrong runtime.
@@ -117,7 +121,6 @@ jobs:
         if: env.RUNTIME_CONFIGURED == 'true'
         run: >
           npx tauri build
-          --target ${{ env.TARGET }}
           --bundles nsis
           --config src-tauri/tauri.win7.conf.json
           -- --locked -Z build-std=std,panic_abort
@@ -126,7 +129,6 @@ jobs:
         if: env.RUNTIME_CONFIGURED != 'true'
         run: >
           npx tauri build
-          --target ${{ env.TARGET }}
           --no-bundle
           --config src-tauri/tauri.win7.conf.json
           -- --locked -Z build-std=std,panic_abort

@@ -107,8 +107,11 @@ npm run verify:win7-css     # frontend-only, no Rust needed
 rustup toolchain install nightly-2025-09-28 --profile minimal --component rust-src
 $env:RUSTUP_TOOLCHAIN = "nightly-2025-09-28"
 
+# Tier-3 targets are not in `rustup target list`, so `tauri build --target`
+# rejects them. Set the target through Cargo instead.
+$env:CARGO_BUILD_TARGET = "i686-win7-windows-msvc"
+
 npx tauri build `
-  --target i686-win7-windows-msvc `
   --bundles nsis `
   --config src-tauri/tauri.win7.conf.json `
   -- --locked -Z build-std=std,panic_abort
@@ -125,6 +128,14 @@ src-tauri/target/i686-win7-windows-msvc/release/bundle/nsis/*-setup.exe
 The architecture check reads the PE header of `safqah.exe` and
 `msedgewebview2.exe` and fails if either is 64-bit. This is the single most
 common cause of an installer that builds but will not launch.
+
+Why `CARGO_BUILD_TARGET` instead of `--target`: the Win7 targets are **Tier 3**,
+so `rustup target list` does not know them and `tauri build --target …` fails
+with "Target … does not exist". Cargo/tauri-cli read the target from the
+environment instead, and `-Z build-std` builds the standard library for it.
+This requires `@tauri-apps/cli` 2.12 or newer (the repo pins 2.13.0); the CLI is
+only a build tool, the produced binary's OS baseline still comes from the
+pinned Rust crates.
 
 To build 64-bit instead, swap the target for `x86_64-win7-windows-msvc` and
 stage the x64 runtime.

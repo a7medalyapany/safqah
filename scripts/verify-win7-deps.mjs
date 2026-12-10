@@ -5,6 +5,10 @@
  * Tauri 2.12 moved to `windows` 0.62 / `webview2-com` 0.39 and dropped Windows
  * 7. The win7 build must stay on the 2.11.x line (wry 0.55 / webview2-com
  * 0.38 / windows 0.61). Run this in CI before a win7 build.
+ *
+ * The CLI is a build tool and is allowed to be newer: the Rust crates decide
+ * the produced binary's Windows baseline, while tauri-cli >= 2.12 is required
+ * to honor `CARGO_BUILD_TARGET` (needed for tier-3 win7 targets).
  */
 
 import { readFileSync } from "node:fs";
@@ -77,17 +81,20 @@ for (const rule of rules()) {
   if (!ok) failures.push(`${rule.name} must be ${rule.prefix}x`);
 }
 
-const cliOk = cliVersion.startsWith("2.11.");
-console.log(`  ${cliOk ? "✓" : "✗"} @tauri-apps/cli ${cliVersion} (need 2.11.x)`);
-if (!cliOk) failures.push("@tauri-apps/cli must be 2.11.x");
+const [cliMajor, cliMinor] = cliVersion.split(".").map(Number);
+const cliOk = cliMajor === 2 && cliMinor >= 12;
+console.log(
+  `  ${cliOk ? "✓" : "✗"} @tauri-apps/cli ${cliVersion} (need >= 2.12 for CARGO_BUILD_TARGET support)`,
+);
+if (!cliOk) failures.push("@tauri-apps/cli must be >= 2.12");
 
 if (failures.length > 0) {
   console.error(
     "\nThe tree is no longer Windows 7 compatible:\n" +
       failures.map((failure) => `  - ${failure}`).join("\n") +
-      "\n\nTauri 2.12+ dropped Windows 7. Restore the 2.11.x lock (or run " +
-      "`cargo update -p tauri --precise 2.11.2` and `npm i @tauri-apps/cli@2.11.2`) " +
-      "before building the win7 flavor.",
+      "\n\nTauri 2.12+ dropped Windows 7. Restore the 2.11.x Rust lock (or run " +
+      "`cargo update -p tauri --precise 2.11.2`) before building the win7 " +
+      "flavor. The npm CLI must be >= 2.12.",
   );
   process.exit(1);
 }
