@@ -25,3 +25,7 @@ dist-ssr
 
 #AI Agents
 agents/*
+
+# Windows 7 legacy build: fixed WebView2 runtime is fetched per build machine
+src-tauri/win7/webview2-runtime/*
+!src-tauri/win7/webview2-runtime/.gitkeep

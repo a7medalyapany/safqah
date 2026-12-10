@@ -15,10 +15,12 @@ name = "safqah_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+# Pinned for the Windows 7 legacy branch: Tauri 2.12 dropped the Win7 OS
+# baseline. Do not widen these ranges without re-running `verify:win7-deps`.
+tauri-build = { version = "=2.6.2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "=2.11.2", features = [] }
 tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"

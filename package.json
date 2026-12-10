@@ -6,9 +6,14 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "build:win7": "tsc && vite build --config vite.win7.config.ts",
     "test": "vitest run",
     "preview": "vite preview",
     "verify:bundle": "vite build && node scripts/verify-reports-bundle.mjs",
+    "verify:win7-css": "npm run build:win7 && node scripts/verify-win7-css.mjs",
+    "verify:win7-render": "node scripts/verify-win7-render.mjs",
+    "verify:win7-arch": "node scripts/verify-win7-arch.mjs",
+    "verify:win7-deps": "node scripts/verify-win7-deps.mjs",
     "tauri": "tauri",
     "copy-icons": "cp -R src-tauri/icons public/icons || true",
     "postinstall": "npm run copy-icons"
@@ -40,12 +45,14 @@
     "zustand": "^5.0.13"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2",
+    "@tauri-apps/cli": "2.11.2",
     "@types/node": "^26.0.0",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
     "@vitejs/plugin-react": "^6.0.2",
+    "lightningcss": "1.32.0",
     "playwright-core": "^1.61.1",
+    "postcss": "8.5.15",
     "typescript": "^6.0.3",
     "vite": "^8.0.14",
     "vitest": "^4.1.7"

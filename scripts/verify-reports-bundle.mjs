@@ -25,10 +25,12 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = 4173;
 const BASE = `http://localhost:${PORT}`;
 
-const HEADLESS_SHELL = path.join(
-  process.env.HOME ?? "",
-  ".cache/ms-playwright/chromium_headless_shell-1223/chrome-headless-shell-linux64/chrome-headless-shell",
-);
+const HEADLESS_SHELL =
+  process.env.CHROMIUM_EXECUTABLE ||
+  path.join(
+    process.env.HOME ?? "",
+    ".cache/ms-playwright/chromium_headless_shell-1223/chrome-headless-shell-linux64/chrome-headless-shell",
+  );
 
 // Text rendered by the two error boundaries when a chunk fails to load/evaluate
 // or a report view throws during render.
