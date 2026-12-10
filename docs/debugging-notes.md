@@ -49,3 +49,58 @@ Linux:
 **Prevention:** Keep route-level error boundaries *outside* the lazy chunk they
 guard. Never use `URL.pathname` for filesystem paths — use `fileURLToPath`.
 Build/test the production bundle (not just `tauri dev`) on each target OS.
+
+## 2026-12-11 — rustc 1.100.x cannot compile the Tauri shell
+
+**Symptom:** `npm run tauri build` failed on Linux with a compiler crash, not a
+normal error. Three different failures surfaced, in this order:
+
+1. `error[E0308]: expected u32, found integer` pointing at
+   `icu_properties_data-2.2.0/data/…east_asian_width….rs.data`.
+2. `error: internal compiler error: entered unreachable code` in
+   `webkit2gtk 2.0.2` (`predicate.rs:176`, query `Borrowed<Settings>: Freeze`).
+3. `error: rustc interrupted by SIGSEGV`, and separately
+   `thread 'main' has overflowed its stack` while compiling `safqah_lib`.
+
+**Root cause:** three independent problems that look like one.
+
+1. The local Cargo registry copy of `icu_properties_data` was corrupt on disk:
+   the literal `1114112u30` (invalid suffix) instead of `1114112u32`. Only that
+   one file was damaged — all 30,360 extracted files matched their tarballs.
+2. rustc 1.100.x genuinely ICEs on `webkit2gtk` 2.0.2, and also when Cargo
+   appends `-C strip=debuginfo` to a build with no debug info.
+3. `safqah_lib` needs more than the 8 MiB main-thread stack rustc gives itself.
+
+**Fix:**
+- Restored the corrupted registry file from the verified `.crate` tarball
+  (`cargo cache` can also re-extract it).
+- Pinned the toolchain to 1.99.0 in `src-tauri/rust-toolchain.toml` and added
+  `scripts/build-app.sh`, which exports `RUST_MIN_STACK=67108864` and
+  `CARGO_PROFILE_DEV_DEBUG=1` (keeps `-C strip=debuginfo` out of the command).
+
+**Prevention:** Use the wrapper instead of calling `tauri build` directly.
+Never build with `debug = 0` / `strip = "debuginfo"` here. Before blaming the
+code, check whether the failure is an ICE (`internal compiler error`,
+`SIGSEGV`) — if it is, the toolchain is the suspect, not the source.
+
+## 2026-12-11 — Scanned barcode saved correctly but never displayed
+
+**Symptom:** Creating an item from an unknown-barcode scan stored the right
+barcode (`create_item` received it, the row appeared with the code), but the
+barcode input in the dialog always looked empty — only the clear "×" showed,
+so the cashier could not confirm what had been scanned.
+
+**Root cause:** `BarcodeField` shared a two-column grid cell with two buttons
+("مسح" and "توليد"). At desktop widths the cell was ~240 px, the buttons took
+most of it, and the input inherited the rest: ~40 px. Its own padding
+(`px-2.5` + `pe-9` = 46 px) was wider than the element, so every glyph was
+clipped. The value was always correct — only the rendering was empty.
+
+**Fix:** `src/modules/items/ItemFormDialog.tsx` puts the barcode field on its
+own full-width row (`md:col-span-2`). `scripts/verify-pos-barcode.mjs` now
+asserts the rendered width, so a regression fails the check instead of silently
+shipping.
+
+**Prevention:** A "field looks empty" bug is usually layout, not state — measure
+the element before touching the data flow. Components that mix an input with
+action buttons need a minimum width assertion in the UI checks.

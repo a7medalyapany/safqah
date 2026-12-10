@@ -8,6 +8,18 @@ a supported platform: Windows 7 is end-of-life and the bundled browser engine
 
 Keep this build separate from the main release pipeline.
 
+## Relationship to `main`
+
+`main` and `win7-legacy` share the same application code; only the compatibility
+layer described below is branch-specific. Feature work lands on one branch and is
+cherry-picked to the other, so `package.json` conflicts on every cherry-pick:
+`main` has no `win7*` scripts and keeps `verify:pos` / `verify:smoke`.
+
+Resolve those conflicts by keeping the **target** branch's own `scripts` block
+and taking everything else from the incoming commit. Never add the `win7*`
+scripts to `main`, and never drop the `verify:*` scripts here.
+
+
 ---
 
 ## Why the normal build cannot run on Windows 7

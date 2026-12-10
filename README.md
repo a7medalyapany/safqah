@@ -302,6 +302,35 @@ npm run tauri build
 > Windows 7 POS terminals need the separate frozen build flavor (Tauri 2.11 +
 > WebView2 109). See [`docs/win7-legacy-build.md`](docs/win7-legacy-build.md).
 
+#### Linux desktop build
+
+The Tauri shell needs the WebKit/GTK development headers:
+
+```bash
+# Fedora
+sudo dnf install webkit2gtk4.1-devel gtk3-devel libsoup3-devel \
+  javascriptcoregtk4.1-devel librsvg2-devel openssl-devel \
+  libappindicator-gtk3-devel
+
+# Debian / Ubuntu
+sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev \
+  librsvg2-dev libssl-dev libayatana-appindicator3-dev
+```
+
+Then build through the wrapper, which applies the two settings the compiler
+needs on this dependency graph:
+
+```bash
+./scripts/build-app.sh              # debug binary at src-tauri/target/debug/safqah
+./scripts/build-app.sh --release    # release binary, no installer bundle
+```
+
+`src-tauri/rust-toolchain.toml` pins rustc **1.99.0** — 1.100.x hits two ICEs
+compiling `webkit2gtk` 2.0.2 — and `safqah_lib` needs a 64 MiB compiler stack
+(`RUST_MIN_STACK`). Both are explained in
+[`docs/debugging-notes.md`](docs/debugging-notes.md); use
+`RUSTUP_TOOLCHAIN=stable` if you want to test a newer compiler.
+
 ---
 
 ## Database Location
