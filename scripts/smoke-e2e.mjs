@@ -579,12 +579,17 @@ async function main() {
     await page.keyboard.press("Enter");
     await cartRow("صنف تجريبي").waitFor({ state: "visible", timeout: 5000 });
 
-    page.once("dialog", (dialog) => dialog.accept());
     await page.keyboard.press("F7");
+    await page
+      .getByText("مسح الفاتورة الحالية؟")
+      .waitFor({ state: "visible", timeout: 5000 });
+    await page
+      .getByRole("button", { name: "مسح الفاتورة", exact: true })
+      .click();
     await page.getByText("لا توجد أصناف — ابدأ بإضافة أصناف").waitFor({
       timeout: 5000,
     });
-    check("F7 clears the invoice after confirmation", true);
+    check("F7 clears the invoice after an in-app confirmation", true);
 
     // =====================================================================
     // 8. Invocation + crash checks

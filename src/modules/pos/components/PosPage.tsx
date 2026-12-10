@@ -43,6 +43,7 @@ import { buildInvoicePrintHtml } from "@/modules/sales/invoicePrint";
 import { useInvalidate } from "@/shared/hooks/useInvalidate";
 import { useHotkeys, type HotkeyBinding } from "@/shared/hooks/useHotkeys";
 import { ShortcutsHelpDialog } from "@/shared/components/ShortcutsHelpDialog";
+import { ConfirmDialog } from "@/shared/components/ConfirmDialog";
 import { formatEGP } from "@/shared/utils/money";
 import { printHtml } from "@/shared/utils/printHtml";
 import { useCartStore } from "@/store/cartSlice";
@@ -152,6 +153,7 @@ function PosWorkspace({ session }: { session: Session }) {
   const [adjustedItem, setAdjustedItem] = useState<Item | null>(null);
   const [isAdjustDialogOpen, setIsAdjustDialogOpen] = useState(false);
   const [isShortcutsHelpOpen, setIsShortcutsHelpOpen] = useState(false);
+  const [isClearConfirmOpen, setIsClearConfirmOpen] = useState(false);
   const [quickAddBarcode, setQuickAddBarcode] = useState<string | null>(null);
   const [printingItem, setPrintingItem] = useState<Item | null>(null);
   const [successInvoice, setSuccessInvoice] =
@@ -449,10 +451,14 @@ function PosWorkspace({ session }: { session: Session }) {
     focusSearchInput();
   };
 
+  // The Tauri webview auto-accepts window.confirm, so ask through our own
+  // dialog — otherwise F7 would wipe the invoice with no prompt.
   const handleClearInvoice = () => {
-    if (!window.confirm("هل تريد مسح الفاتورة الحالية؟")) {
-      return;
-    }
+    setIsClearConfirmOpen(true);
+  };
+
+  const confirmClearInvoice = () => {
+    setIsClearConfirmOpen(false);
 
     if (itemClickTimeoutRef.current !== null) {
       window.clearTimeout(itemClickTimeoutRef.current);
@@ -550,6 +556,7 @@ function PosWorkspace({ session }: { session: Session }) {
   const hasBlockingDialog =
     Boolean(successInvoice) ||
     isAdjustDialogOpen ||
+    isClearConfirmOpen ||
     quickAddBarcode !== null ||
     printingItem !== null;
   const shortcutsEnabled = !hasBlockingDialog;
@@ -793,6 +800,20 @@ function PosWorkspace({ session }: { session: Session }) {
       <ShortcutsHelpDialog
         open={isShortcutsHelpOpen}
         onOpenChange={setIsShortcutsHelpOpen}
+      />
+
+      <ConfirmDialog
+        open={isClearConfirmOpen}
+        onOpenChange={setIsClearConfirmOpen}
+        title="مسح الفاتورة الحالية؟"
+        description="سيتم حذف كل الأصناف المضافة إلى الفاتورة. لا يمكن التراجع عن هذا الإجراء."
+        confirmLabel="مسح الفاتورة"
+        destructive
+        onConfirm={confirmClearInvoice}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          focusSearchInput();
+        }}
       />
 
       <ItemFormDialog
