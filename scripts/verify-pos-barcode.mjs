@@ -275,6 +275,34 @@ async function main() {
     );
     check("F2 focuses the search input", f2Focused);
 
+    // --- 7b. F3 focuses the customer picker ------------------------------
+    await page.keyboard.press("F3");
+    const f3Focused = await page.evaluate(
+      () =>
+        document.activeElement?.getAttribute("placeholder") ===
+        "اختر عميل (اختياري)",
+    );
+    check("F3 focuses the customer input", f3Focused);
+
+    // --- 7c. F7 clears the invoice, then F9 refuses an empty cart --------
+    // F7 confirms through window.confirm, which Playwright dismisses by
+    // default — accept it once so the clear actually runs.
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.keyboard.press("F7");
+    await page.waitForTimeout(300);
+    const f7Cleared = await page.evaluate(
+      () =>
+        document.activeElement?.getAttribute("placeholder") ===
+        "ابحث بالاسم أو الباركود",
+    );
+    check("F7 clears the invoice and refocuses search", f7Cleared);
+    await page.keyboard.press("F9");
+    await page
+      .getByText("أضف أصنافًا أولًا قبل إتمام البيع")
+      .first()
+      .waitFor({ state: "visible", timeout: 3000 });
+    check("F9 refuses to submit an empty cart", true);
+
     // --- 8. Label printing renders a local SVG, not a remote image ------
     await page.goto(`${BASE}/items`, { waitUntil: "networkidle" });
     const printButton = page
@@ -316,6 +344,19 @@ async function main() {
       );
     });
     check("new-item dialog focuses the barcode field", barcodeFocused);
+
+    // A narrow grid cell once clipped the input down to a few pixels: the
+    // scanned code was stored but invisible to the cashier.
+    const barcodeBox = await page
+      .locator('input[dir="ltr"]')
+      .first()
+      .boundingBox();
+    const barcodeWidth = Math.round(barcodeBox?.width ?? 0);
+    check(
+      "barcode field is wide enough to read a scanned code",
+      barcodeWidth >= 200,
+      `${barcodeWidth}px`,
+    );
 
     await page.getByRole("button", { name: "توليد" }).click();
     await page.waitForTimeout(400);
