@@ -27,6 +27,8 @@ function readStoredToken(): string | null {
 
 type InvokeOptions = {
   toast?: boolean;
+  /** Set false for expected failures (e.g. barcode availability checks). */
+  log?: boolean;
 };
 
 function normalizeInvokeError(error: unknown): AppErrorShape {
@@ -80,10 +82,12 @@ export async function invoke<T>(
   } catch (error: unknown) {
     const appError = normalizeInvokeError(error);
 
-    if (appError.debugMessage) {
-      console.error(`[${command}] ${appError.code}: ${appError.debugMessage}`);
-    } else {
-      console.error(`[${command}] Unknown error:`, error);
+    if (options.log !== false) {
+      if (appError.debugMessage) {
+        console.error(`[${command}] ${appError.code}: ${appError.debugMessage}`);
+      } else {
+        console.error(`[${command}] Unknown error:`, error);
+      }
     }
 
     if (options.toast !== false) {

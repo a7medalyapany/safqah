@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/dialog";
 import type { Item } from "@/modules/items/types";
 import { parseAppError } from "@/modules/items/utils";
+import { barcodeSvgMarkup } from "@/shared/utils/barcodeSvg";
 import { formatEGP } from "@/shared/utils/money";
 import { invoke } from "@/shared/utils/invoke";
 import { printHtml } from "@/shared/utils/printHtml";
@@ -138,6 +139,7 @@ export function PrintBarcodeDialog({
     setIsPrinting(true);
 
     try {
+      const barcodeSvg = barcodeSvgMarkup(barcode, { width: 1.2, height: 42 });
       const labelsHtml = Array.from({ length: quantity })
         .map(
           () => `
@@ -150,7 +152,7 @@ export function PrintBarcodeDialog({
           ${labelSize === "50x30" ? "" : "font-size:10px"}
         ">
           ${showShopName ? `<div style="font-size:9px;margin-bottom:2px">${shopName}</div>` : ""}
-          <img src="https://barcode.tec-it.com/barcode.ashx?data=${encodeURIComponent(barcode)}&code=Code128&dpi=96" style="max-width:90%;height:auto" />
+          <div style="max-width:95%;overflow:hidden;line-height:0">${barcodeSvg}</div>
           <div style="font-size:9px;font-family:monospace;margin-top:2px">${barcode}</div>
           ${showName ? `<div style="font-size:10px;font-weight:500;margin-top:2px">${item.name_ar}</div>` : ""}
           ${showPrice ? `<div style="font-size:10px;margin-top:2px">${formatEGP(item.sell_price_millieme)}</div>` : ""}
@@ -163,6 +165,7 @@ export function PrintBarcodeDialog({
           <head><meta charset="utf-8"><title>ملصقات باركود</title>
           <style>
             body{margin:10px;direction:rtl;text-align:center}
+            svg{max-width:100%;height:auto;display:block}
             @page{size:auto;margin:5mm}
             @media print{body{margin:0}}
           </style></head>

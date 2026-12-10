@@ -36,6 +36,7 @@ import {
 import { cn } from "@/lib/utils";
 import type { Category, Item } from "@/modules/items/types";
 import { parseAppError } from "@/modules/items/utils";
+import { barcodeSvgMarkup } from "@/shared/utils/barcodeSvg";
 import { formatEGP } from "@/shared/utils/money";
 import { invoke } from "@/shared/utils/invoke";
 import { printHtml } from "@/shared/utils/printHtml";
@@ -308,6 +309,10 @@ export const BulkBarcodePrintSection = forwardRef<HTMLDivElement, {}>(
             Array.from({ length: entry.quantity }).map(() => {
               const { item } = entry;
               const s = globalSettings;
+              const barcodeSvg = barcodeSvgMarkup(item.barcode ?? "", {
+                width: 1.2,
+                height: 42,
+              });
               return `
         <div style="
           display:inline-flex;flex-direction:column;align-items:center;justify-content:center;
@@ -318,7 +323,7 @@ export const BulkBarcodePrintSection = forwardRef<HTMLDivElement, {}>(
           ${s.labelSize === "50x30" ? "" : "font-size:10px"}
         ">
           ${s.showShopName ? `<div style="font-size:9px;margin-bottom:2px">اسم المحل</div>` : ""}
-          <img src="https://barcode.tec-it.com/barcode.ashx?data=${encodeURIComponent(item.barcode ?? "")}&code=Code128&dpi=96" style="max-width:90%;height:auto" />
+          <div style="max-width:95%;overflow:hidden;line-height:0">${barcodeSvg}</div>
           <div style="font-size:9px;font-family:monospace;margin-top:2px">${item.barcode}</div>
           ${s.showName ? `<div style="font-size:10px;font-weight:500;margin-top:2px">${item.name_ar}</div>` : ""}
           ${s.showPrice ? `<div style="font-size:10px;margin-top:2px">${formatEGP(item.sell_price_millieme)}</div>` : ""}
@@ -332,6 +337,7 @@ export const BulkBarcodePrintSection = forwardRef<HTMLDivElement, {}>(
           <head><meta charset="utf-8"><title>ملصقات باركود</title>
           <style>
             body{margin:10px;direction:rtl;text-align:center}
+            svg{max-width:100%;height:auto;display:block}
             @page{size:auto;margin:5mm}
             @media print{body{margin:0}}
           </style></head>

@@ -1,3 +1,4 @@
+import type { RefObject } from "react";
 import { Input } from "@/components/ui/input";
 import { PaymentTab } from "@/modules/pos/components/PosControls";
 import type { PaymentMethod } from "@/modules/pos/types";
@@ -17,6 +18,8 @@ export function PaymentPanel({
   onSetPaidCashAmount,
   onSetPaidCardAmount,
   onEnsureCashPaidAtLeastTotal,
+  cashInputRef,
+  cardInputRef,
 }: {
   paymentMethod: PaymentMethod;
   paymentMethodLabel: Record<PaymentMethod, string>;
@@ -33,6 +36,8 @@ export function PaymentPanel({
     paidMillieme: number,
     totalMillieme: number,
   ) => number;
+  cashInputRef?: RefObject<HTMLInputElement | null>;
+  cardInputRef?: RefObject<HTMLInputElement | null>;
 }) {
   return (
     <div className="space-y-3 rounded-2xl border p-4">
@@ -54,6 +59,7 @@ export function PaymentPanel({
         <div className="space-y-2">
           <label className="text-sm font-medium">المبلغ المدفوع</label>
           <Input
+            ref={cashInputRef}
             dir="rtl"
             type="number"
             min={moneyToInput(totalMillieme)}
@@ -110,6 +116,7 @@ export function PaymentPanel({
         <div className="space-y-2">
           <label className="text-sm font-medium">مبلغ الفيزا</label>
           <Input
+            ref={cardInputRef}
             dir="rtl"
             type="number"
             min={0}
@@ -130,6 +137,7 @@ export function PaymentPanel({
         <div className="space-y-2">
           <label className="text-sm font-medium">المدفوع الآن</label>
           <Input
+            ref={cashInputRef}
             dir="rtl"
             type="number"
             min={0}
@@ -176,6 +184,7 @@ export function PaymentPanel({
           <div className="space-y-2">
             <label className="text-sm font-medium">نقدي</label>
             <Input
+              ref={cashInputRef}
               dir="rtl"
               type="number"
               min={0}
@@ -193,6 +202,7 @@ export function PaymentPanel({
           <div className="space-y-2">
             <label className="text-sm font-medium">فيزا</label>
             <Input
+              ref={cardInputRef}
               dir="rtl"
               type="number"
               min={0}

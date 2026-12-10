@@ -107,7 +107,11 @@ export default function ItemsPage() {
         />
       </section>
 
-      <ItemFormDialog open={isCreateOpen} onOpenChange={setIsCreateOpen} />
+      <ItemFormDialog
+        open={isCreateOpen}
+        onOpenChange={setIsCreateOpen}
+        onPrintBarcode={setPrintingItem}
+      />
 
       <ItemFormDialog
         item={editingItem}
@@ -117,6 +121,7 @@ export default function ItemsPage() {
             setEditingItem(null);
           }
         }}
+        onPrintBarcode={setPrintingItem}
       />
 
       <DeleteConfirmDialog

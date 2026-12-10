@@ -18,13 +18,17 @@ import {
   shouldSyncCashPaidToTotal,
 } from "@/modules/pos/paymentRules";
 import {
+  findItemByBarcode,
   generateInvoicePdf,
   getInvoicePrintData,
   openWhatsappWithInvoice,
 } from "@/modules/pos/api";
 import type { Customer } from "@/modules/parties/types";
 import type { Item } from "@/modules/items/types";
+import { isLikelyBarcode, sanitizeBarcode } from "@/modules/items/barcode";
 import { parseAppError } from "@/modules/items/utils";
+import { ItemFormDialog } from "@/modules/items/ItemFormDialog";
+import { PrintBarcodeDialog } from "@/modules/items/PrintBarcodeDialog";
 import {
   useCreateSaleInvoice,
   useCustomerSearch,
@@ -37,18 +41,67 @@ import { useBarcodeScanner } from "@/shared/hooks/useBarcodeScanner";
 import { useDebouncedValue } from "@/shared/hooks/useDebouncedValue";
 import { buildInvoicePrintHtml } from "@/modules/sales/invoicePrint";
 import { useInvalidate } from "@/shared/hooks/useInvalidate";
+import { useHotkeys, type HotkeyBinding } from "@/shared/hooks/useHotkeys";
+import { ShortcutsHelpDialog } from "@/shared/components/ShortcutsHelpDialog";
 import { formatEGP } from "@/shared/utils/money";
 import { printHtml } from "@/shared/utils/printHtml";
 import { useCartStore } from "@/store/cartSlice";
-import { useSessionStore } from "@/store/sessionSlice";
+import { useSessionStore, type Session } from "@/store/sessionSlice";
 import { Button } from "@/components/ui/button";
 import { OpenSessionDialog } from "@/modules/sessions/OpenSessionDialog";
 
 export default function PosPage() {
-  const invalidate = useInvalidate();
   const activeSession = useSessionStore((state) => state.activeSession);
+
+  return activeSession ? (
+    <PosWorkspace session={activeSession} />
+  ) : (
+    <NoActiveSessionView />
+  );
+}
+
+function NoActiveSessionView() {
+  const [openSessionDialogOpen, setOpenSessionDialogOpen] = useState(false);
+
+  return (
+    <div className="flex flex-col items-center justify-center h-full gap-6 text-center">
+      <div className="text-7xl">🔒</div>
+      <div className="space-y-2">
+        <h2 className="text-2xl font-bold">لا توجد وردية مفتوحة</h2>
+        <p className="text-muted-foreground text-lg">
+          يجب فتح وردية للبدء في تسجيل المبيعات
+        </p>
+      </div>
+      <Button
+        size="lg"
+        className="px-8"
+        onClick={() => setOpenSessionDialogOpen(true)}
+      >
+        ⚡ بدء وردية جديدة
+      </Button>
+      <OpenSessionDialog
+        open={openSessionDialogOpen}
+        onOpenChange={setOpenSessionDialogOpen}
+      />
+    </div>
+  );
+}
+
+function PosWorkspace({ session }: { session: Session }) {
+  const invalidate = useInvalidate();
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const customerInputRef = useRef<HTMLInputElement | null>(null);
+  const cashAmountInputRef = useRef<HTMLInputElement | null>(null);
+  const cardAmountInputRef = useRef<HTMLInputElement | null>(null);
+  const notesInputRef = useRef<HTMLInputElement | null>(null);
   const itemClickTimeoutRef = useRef<number | null>(null);
+  // A scanner may commit via the idle timer and then deliver its Enter suffix.
+  // Remember the last barcode the scanner handled so a stray Enter in the
+  // search box cannot add the same item a second time.
+  const lastScanRef = useRef<{ barcode: string; at: number }>({
+    barcode: "",
+    at: 0,
+  });
 
   const cartItems = useCartStore((state) => state.items);
   const customerId = useCartStore((state) => state.customerId);
@@ -98,7 +151,9 @@ export default function PosPage() {
   );
   const [adjustedItem, setAdjustedItem] = useState<Item | null>(null);
   const [isAdjustDialogOpen, setIsAdjustDialogOpen] = useState(false);
-  const [openSessionDialogOpen, setOpenSessionDialogOpen] = useState(false);
+  const [isShortcutsHelpOpen, setIsShortcutsHelpOpen] = useState(false);
+  const [quickAddBarcode, setQuickAddBarcode] = useState<string | null>(null);
+  const [printingItem, setPrintingItem] = useState<Item | null>(null);
   const [successInvoice, setSuccessInvoice] =
     useState<SaleInvoiceSuccess | null>(null);
   const [whatsappPdfPath, setWhatsappPdfPath] = useState<string | null>(null);
@@ -112,30 +167,10 @@ export default function PosPage() {
     searchInputRef.current?.select();
   };
 
-  if (!activeSession) {
-    return (
-      <div className="flex flex-col items-center justify-center h-full gap-6 text-center">
-        <div className="text-7xl">🔒</div>
-        <div className="space-y-2">
-          <h2 className="text-2xl font-bold">لا توجد وردية مفتوحة</h2>
-          <p className="text-muted-foreground text-lg">
-            يجب فتح وردية للبدء في تسجيل المبيعات
-          </p>
-        </div>
-        <Button
-          size="lg"
-          className="px-8"
-          onClick={() => setOpenSessionDialogOpen(true)}
-        >
-          ⚡ بدء وردية جديدة
-        </Button>
-        <OpenSessionDialog
-          open={openSessionDialogOpen}
-          onOpenChange={setOpenSessionDialogOpen}
-        />
-      </div>
-    );
-  }
+  const focusAndSelect = (target: { current: HTMLInputElement | null }) => {
+    target.current?.focus();
+    target.current?.select();
+  };
 
   const handlePrintInvoice = async () => {
     if (!successInvoice) {
@@ -214,10 +249,65 @@ export default function PosPage() {
     }
   }, [customerId]);
 
-  useBarcodeScanner((barcode) => {
-    setSearch(barcode);
+  const notifyUnknownBarcode = (barcode: string) => {
+    toast.error("الباركود غير موجود في النظام", {
+      description: `الباركود: ${barcode}`,
+      duration: 10000,
+      action: {
+        label: "إضافة صنف",
+        onClick: () => setQuickAddBarcode(barcode),
+      },
+    });
+  };
+
+  const addScannedItem = (item: Item) => {
+    addItem(item);
+    setSearch("");
     focusSearchInput();
-  }, !successInvoice);
+    toast.success(`تمت إضافة ${item.name_ar}`, {
+      id: "pos-scan",
+      duration: 1200,
+    });
+
+    if (item.current_stock <= 0) {
+      toast.warning("تنبيه: رصيد هذا الصنف صفر", { id: "pos-scan-stock" });
+    }
+  };
+
+  const handleBarcodeScan = async (rawBarcode: string) => {
+    const barcode = sanitizeBarcode(rawBarcode);
+    if (!barcode) {
+      return;
+    }
+
+    // Mark the scan before awaiting so any trailing Enter is deduplicated.
+    lastScanRef.current = { barcode, at: Date.now() };
+
+    try {
+      const item = await findItemByBarcode(barcode);
+      addScannedItem(item);
+    } catch (error) {
+      const appError = parseAppError(error);
+
+      if (appError.code === "NOT_FOUND") {
+        notifyUnknownBarcode(barcode);
+        return;
+      }
+
+      toast.error(appError.message_ar);
+    }
+  };
+
+  const isScannerEnabled =
+    !successInvoice &&
+    !isAdjustDialogOpen &&
+    quickAddBarcode === null &&
+    printingItem === null &&
+    !isShortcutsHelpOpen;
+
+  useBarcodeScanner((barcode) => {
+    void handleBarcodeScan(barcode);
+  }, isScannerEnabled);
 
   const categoriesQuery = usePosCategories();
   const itemsQuery = usePosItems(debouncedSearch, selectedCategoryId);
@@ -227,6 +317,37 @@ export default function PosPage() {
   const items = itemsQuery.data ?? [];
   const categories = categoriesQuery.data ?? [];
   const customerResults = customersQuery.data ?? [];
+
+  const handleSearchSubmit = (rawValue: string) => {
+    const value = sanitizeBarcode(rawValue);
+    if (!value) {
+      return;
+    }
+
+    // Ignore an Enter that is really the scanner's suffix arriving just after
+    // the idle timer already processed this barcode.
+    const lastScan = lastScanRef.current;
+    if (lastScan.barcode === value && Date.now() - lastScan.at < 400) {
+      return;
+    }
+
+    const exact = items.find((item) => item.barcode === value);
+    if (exact) {
+      addScannedItem(exact);
+      return;
+    }
+
+    // The list query is debounced, so a fast scan may hit Enter before the
+    // result arrives. Look the barcode up directly.
+    if (isLikelyBarcode(value)) {
+      void handleBarcodeScan(value);
+      return;
+    }
+
+    if (items.length === 1) {
+      addScannedItem(items[0]);
+    }
+  };
   const selectedCustomerBalanceMillieme =
     selectedCustomer?.balance_millieme ?? 0;
   const deferredPaidNowMillieme =
@@ -273,6 +394,8 @@ export default function PosPage() {
     setSelectedCustomer(customer);
     setCustomer(customer.id, customer.name);
     setCustomerSearch(customer.name);
+    // Re-arm the scanner checkout flow: the next keystrokes should scan items.
+    focusSearchInput();
   };
 
   const handleClearCustomer = () => {
@@ -362,8 +485,12 @@ export default function PosPage() {
   };
 
   const handleSubmitSale = async () => {
-    if (!activeSession) {
-      toast.error("لا توجد وردية مفتوحة");
+    if (createSaleMutation.isPending) {
+      return;
+    }
+
+    if (isCartEmpty) {
+      toast.error("أضف أصنافًا أولًا قبل إتمام البيع");
       return;
     }
 
@@ -399,7 +526,7 @@ export default function PosPage() {
     }
 
     const payload = buildSalePayload({
-      sessionId: activeSession.id,
+      sessionId: session.id,
       customerId,
       paymentMethod,
       globalDiscountMillieme,
@@ -420,6 +547,121 @@ export default function PosPage() {
     });
   };
 
+  const hasBlockingDialog =
+    Boolean(successInvoice) ||
+    isAdjustDialogOpen ||
+    quickAddBarcode !== null ||
+    printingItem !== null;
+  const shortcutsEnabled = !hasBlockingDialog;
+  const shortcutsActive = shortcutsEnabled && !isShortcutsHelpOpen;
+
+  const submitSaleShortcut = () => {
+    if (isCartEmpty) {
+      toast.error("أضف أصنافًا أولًا قبل إتمام البيع");
+      return;
+    }
+
+    void handleSubmitSale();
+  };
+
+  const shortcutBindings: HotkeyBinding[] = [
+    {
+      key: "F1",
+      allowInInput: true,
+      enabled: shortcutsEnabled,
+      handler: () => setIsShortcutsHelpOpen((current) => !current),
+    },
+    {
+      key: "F2",
+      allowInInput: true,
+      enabled: shortcutsActive,
+      handler: focusSearchInput,
+    },
+    {
+      key: "F3",
+      allowInInput: true,
+      enabled: shortcutsActive,
+      handler: () => focusAndSelect(customerInputRef),
+    },
+    {
+      key: "F4",
+      allowInInput: true,
+      enabled: shortcutsActive,
+      handler: () =>
+        focusAndSelect(
+          paymentMethod === "card" ? cardAmountInputRef : cashAmountInputRef,
+        ),
+    },
+    {
+      key: "F6",
+      allowInInput: true,
+      enabled: shortcutsActive,
+      handler: () => focusAndSelect(notesInputRef),
+    },
+    {
+      key: "F7",
+      allowInInput: true,
+      enabled: shortcutsActive,
+      handler: handleClearInvoice,
+    },
+    {
+      key: "F9",
+      allowInInput: true,
+      enabled: shortcutsActive,
+      handler: submitSaleShortcut,
+    },
+    {
+      key: "Enter",
+      ctrl: true,
+      allowInInput: true,
+      enabled: shortcutsActive,
+      handler: submitSaleShortcut,
+    },
+    {
+      key: "1",
+      ctrl: true,
+      allowInInput: true,
+      enabled: shortcutsActive,
+      handler: () => setPaymentMethod("cash"),
+    },
+    {
+      key: "2",
+      ctrl: true,
+      allowInInput: true,
+      enabled: shortcutsActive,
+      handler: () => setPaymentMethod("card"),
+    },
+    {
+      key: "3",
+      ctrl: true,
+      allowInInput: true,
+      enabled: shortcutsActive,
+      handler: () => setPaymentMethod("deferred"),
+    },
+    {
+      key: "4",
+      ctrl: true,
+      allowInInput: true,
+      enabled: shortcutsActive,
+      handler: () => setPaymentMethod("split"),
+    },
+    {
+      key: "Escape",
+      allowInInput: true,
+      enabled: shortcutsActive,
+      handler: () => {
+        if (!search.trim()) {
+          return;
+        }
+
+        setSearch("");
+        focusSearchInput();
+      },
+    },
+  ];
+
+  useHotkeys(shortcutBindings, shortcutsEnabled);
+
   return (
     <>
       <div className="min-h-[calc(100vh-81px)] p-4 lg:h-[calc(100vh-81px)] lg:overflow-hidden lg:p-6">
@@ -435,6 +677,8 @@ export default function PosPage() {
             isLoading={itemsQuery.isLoading}
             onItemClick={handleItemCardClick}
             onItemDoubleClick={handleItemCardDoubleClick}
+            onSubmitSearch={handleSearchSubmit}
+            onShowShortcuts={() => setIsShortcutsHelpOpen(true)}
           />
 
           <Card className="flex min-h-[70vh] flex-col lg:h-full lg:min-h-0 lg:basis-[55%]">
@@ -445,6 +689,7 @@ export default function PosPage() {
                 onUpdateLineDiscountPercent={updateLineDiscountPercent}
                 onUpdateLineUnitPrice={updateLineUnitPrice}
                 onRemoveItem={removeItem}
+                onRequestSearchFocus={focusSearchInput}
               />
 
               <TotalsPanel
@@ -474,6 +719,7 @@ export default function PosPage() {
                   !customerId
                 }
                 selectedCustomer={selectedCustomer}
+                inputRef={customerInputRef}
               />
 
               <PaymentPanel
@@ -495,6 +741,8 @@ export default function PosPage() {
                 }
                 onSetPaidCardAmount={setPaidCardAmount}
                 onEnsureCashPaidAtLeastTotal={ensureCashPaidAtLeastTotal}
+                cashInputRef={cashAmountInputRef}
+                cardInputRef={cardAmountInputRef}
               />
 
               <InvoiceActionsPanel
@@ -505,6 +753,7 @@ export default function PosPage() {
                 totalLabel={formatEGP(totalMillieme)}
                 onSubmit={() => void handleSubmitSale()}
                 onClear={handleClearInvoice}
+                notesInputRef={notesInputRef}
               />
             </CardContent>
           </Card>
@@ -539,6 +788,37 @@ export default function PosPage() {
           }
         }}
         onConfirm={handleConfirmAdjustedItem}
+      />
+
+      <ShortcutsHelpDialog
+        open={isShortcutsHelpOpen}
+        onOpenChange={setIsShortcutsHelpOpen}
+      />
+
+      <ItemFormDialog
+        open={quickAddBarcode !== null}
+        initialBarcode={quickAddBarcode ?? ""}
+        onOpenChange={(open) => {
+          if (!open) {
+            setQuickAddBarcode(null);
+            focusSearchInput();
+          }
+        }}
+        onCreated={(created) => {
+          addScannedItem(created);
+        }}
+        onPrintBarcode={setPrintingItem}
+      />
+
+      <PrintBarcodeDialog
+        item={printingItem}
+        open={printingItem !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setPrintingItem(null);
+            focusSearchInput();
+          }
+        }}
       />
     </>
   );
