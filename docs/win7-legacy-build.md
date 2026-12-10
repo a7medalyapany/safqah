@@ -136,11 +136,17 @@ Tauri 2.12+ and the binary would stop working on Win7.
 
 ## CI/CD
 
-The workflow is manual by design: **Actions → Release (Windows 7 legacy) → Run
-workflow**.
+The workflow runs on every push to `win7-legacy`, and can also be started from
+**Actions → Release (Windows 7 legacy) → Run workflow**. The push trigger is
+what makes it runnable without merging this branch into `main`: GitHub only
+registers `workflow_dispatch` workflows that exist on the default branch.
 
-Before the first run, add repository variables (Settings → Secrets and
-variables → Actions → Variables):
+Until a runtime URL is configured the job runs in **compile-only** mode: it
+builds the 32-bit app, checks its PE architecture and the stylesheet, and skips
+the installer.
+
+Before the first installer run, add repository variables (Settings → Secrets
+and variables → Actions → Variables):
 
 - `WEBVIEW2_109_RUNTIME_X86_URL` — a zip or cab of the **x86** 109 fixed runtime (required)
 - `WEBVIEW2_109_RUNTIME_X64_URL` — only required if you select the x64 target
@@ -149,11 +155,13 @@ The workflow:
 
 1. runs `npm ci` and `npm run verify:win7-deps`,
 2. installs the pinned nightly with `rust-src`,
-3. downloads and stages the 109 runtime for the selected architecture,
+3. when a runtime URL is set, downloads and stages the 109 runtime for the
+   selected architecture; otherwise it builds with `--no-bundle`,
 4. runs `tauri build` with the Win7 target, `--locked` and `build-std`,
-5. verifies the binary and WebView2 runtime are both 32-bit (`verify-win7-arch.mjs`),
+5. verifies the binary (and, when bundled, the WebView2 runtime) is 32-bit
+   (`verify-win7-arch.mjs`),
 6. verifies the generated stylesheet, and
-7. uploads the NSIS installer as an artifact.
+7. when a runtime is configured, uploads the NSIS installer as an artifact.
 
 It does not create a GitHub release, so the normal `Release` workflow (Windows
 10/11, MSI) stays untouched.
