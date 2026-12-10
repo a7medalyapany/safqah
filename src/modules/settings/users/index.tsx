@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/select";
 import { parseAppError } from "@/modules/items/utils";
 import { SectionCard } from "@/shared/components/SectionCard";
+import { ConfirmDialog } from "@/shared/components/ConfirmDialog";
 import { cn } from "@/lib/utils";
 import { invoke } from "@/shared/utils/invoke";
 
@@ -67,6 +68,7 @@ export default function UsersManagement() {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
+  const [userToDeactivate, setUserToDeactivate] = useState<User | null>(null);
 
   const usersQuery = useQuery({
     queryKey: ["users"],
@@ -207,13 +209,9 @@ export default function UsersManagement() {
                             variant="destructive"
                             size="sm"
                             onClick={() => {
-                              const confirmed = window.confirm(
-                                `هل تريد تعطيل المستخدم ${user.name}؟`,
-                              );
-
-                              if (confirmed) {
-                                deactivateMutation.mutate(user.id);
-                              }
+                              // window.confirm is auto-accepted by the Tauri
+                              // webview, so ask with an in-app dialog.
+                              setUserToDeactivate(user);
                             }}
                             disabled={!isActive || deactivateMutation.isPending}
                           >
@@ -241,6 +239,29 @@ export default function UsersManagement() {
         user={editingUser}
         onSuccess={async () => {
           await queryClient.invalidateQueries({ queryKey: ["users"] });
+        }}
+      />
+
+      <ConfirmDialog
+        open={userToDeactivate !== null}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) {
+            setUserToDeactivate(null);
+          }
+        }}
+        title="تعطيل المستخدم؟"
+        description={
+          userToDeactivate
+            ? `لن يستطيع ${userToDeactivate.name} تسجيل الدخول بعد التعطيل.`
+            : undefined
+        }
+        confirmLabel="تعطيل"
+        destructive
+        onConfirm={() => {
+          if (userToDeactivate) {
+            deactivateMutation.mutate(userToDeactivate.id);
+          }
+          setUserToDeactivate(null);
         }}
       />
     </div>

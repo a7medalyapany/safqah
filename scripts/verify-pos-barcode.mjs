@@ -284,18 +284,38 @@ async function main() {
     );
     check("F3 focuses the customer input", f3Focused);
 
-    // --- 7c. F7 clears the invoice, then F9 refuses an empty cart --------
-    // F7 confirms through window.confirm, which Playwright dismisses by
-    // default — accept it once so the clear actually runs.
-    page.once("dialog", (dialog) => dialog.accept());
+    // --- 7c. F7 asks before clearing, then F9 refuses an empty cart -----
+    // window.confirm cannot be used here: the Tauri webview auto-accepts it,
+    // so the guard is an in-app dialog and must be visible before the clear.
+    const rowsBeforeF7 = await cartTable.locator("tbody tr").count();
     await page.keyboard.press("F7");
-    await page.waitForTimeout(300);
-    const f7Cleared = await page.evaluate(
-      () =>
-        document.activeElement?.getAttribute("placeholder") ===
-        "ابحث بالاسم أو الباركود",
+    await page
+      .getByText("مسح الفاتورة الحالية؟")
+      .waitFor({ state: "visible", timeout: 3000 });
+    const rowsWhileConfirming = await cartTable.locator("tbody tr").count();
+    check(
+      "F7 asks before clearing the invoice",
+      rowsBeforeF7 > 0 && rowsWhileConfirming === rowsBeforeF7,
+      `${rowsBeforeF7} -> ${rowsWhileConfirming}`,
     );
-    check("F7 clears the invoice and refocuses search", f7Cleared);
+
+    await page
+      .getByRole("button", { name: "مسح الفاتورة", exact: true })
+      .click();
+    await page.waitForTimeout(400);
+    // The cart table is replaced by an empty state, so count the cart rows
+    // before it disappears rather than reading the catalog table after it does.
+    await page
+      .getByText("لا توجد أصناف — ابدأ بإضافة أصناف")
+      .waitFor({ state: "visible", timeout: 3000 });
+    const activePlaceholder = await page.evaluate(
+      () => document.activeElement?.getAttribute("placeholder") ?? null,
+    );
+    check(
+      "F7 clears the invoice and refocuses search",
+      activePlaceholder === "ابحث بالاسم أو الباركود",
+      `focus=${activePlaceholder}`,
+    );
     await page.keyboard.press("F9");
     await page
       .getByText("أضف أصنافًا أولًا قبل إتمام البيع")
