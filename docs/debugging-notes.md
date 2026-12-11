@@ -75,13 +75,41 @@ normal error. Three different failures surfaced, in this order:
 - Restored the corrupted registry file from the verified `.crate` tarball
   (`cargo cache` can also re-extract it).
 - Pinned the toolchain to 1.99.0 in `src-tauri/rust-toolchain.toml` and added
-  `scripts/build-app.sh`, which exports `RUST_MIN_STACK=67108864` and
-  `CARGO_PROFILE_DEV_DEBUG=1` (keeps `-C strip=debuginfo` out of the command).
+  `scripts/build-app.sh`, which exports `RUST_MIN_STACK=67108864`,
+  `CARGO_PROFILE_DEV_DEBUG=1`, and `CARGO_PROFILE_RELEASE_STRIP=none`.
 
-**Prevention:** Use the wrapper instead of calling `tauri build` directly.
-Never build with `debug = 0` / `strip = "debuginfo"` here. Before blaming the
-code, check whether the failure is an ICE (`internal compiler error`,
-`SIGSEGV`) — if it is, the toolchain is the suspect, not the source.
+**Prevention:** Always build via `./scripts/build-app.sh` (or keep the same env
+vars) instead of bare `cargo`/`npm run tauri build`. If `tauri build` appears to
+hang or crash mysteriously, check `rustc --version` (must be 1.99.0 per the
+toolchain file) and retry with the wrapper. Never use 1.100.x against this
+`webkit2gtk 2.0.2` graph.
+
+## 2026-12-11 — release build ICEs on 1.99.0 with auto `-C strip=debuginfo`
+
+**Symptom:** `./scripts/build-app.sh --no-bundle` (release profile, the tauri
+default) panicked inside rustc 1.99.0 while compiling `gtk 0.18.2`:
+
+`index out of bounds: the len is 58 but the index is 8388639` in
+`rustc_metadata::creader`, with `note: compiler flags: ... -C strip=debuginfo`
+and no `-C debuginfo` flag. The same compile graph worked in debug.
+
+**Root cause:** Cargo adds `-C strip=debuginfo` automatically for release builds
+whose profile has `debug = 0` (its default). rustc 1.99.0 ICEs on that flag for
+this `gtk 0.18.2` / `webkit2gtk 2.0.2` graph, the same class of failure as the
+1.100.x strip-ICE noted above. The wrapper only suppressed the flag for dev
+(`CARGO_PROFILE_DEV_DEBUG=1`), so the release path was unprotected.
+
+**Fix:** export `CARGO_PROFILE_RELEASE_STRIP=none` in `scripts/build-app.sh`.
+`strip = "none"` prevents Cargo from injecting `-C strip=debuginfo`; it costs
+nothing here because `debug = 0` means there is no DWARF to strip anyway.
+(Cargo-native alternative: `[profile.release] strip = "none"` in
+`src-tauri/Cargo.toml`; the env var keeps the workaround in one audited place.)
+
+**Prevention:** Use `./scripts/build-app.sh` for both debug and release builds.
+If a release compile ICEs and the rustc flags include `-C strip=debuginfo`,
+confirm `CARGO_PROFILE_RELEASE_STRIP=none` is set (or rerun through the
+wrapper). Do not "fix" this by enabling debuginfo in release unless you also
+accept the larger binary; prefer disabling strip.
 
 ## 2026-12-11 — Scanned barcode saved correctly but never displayed
 
