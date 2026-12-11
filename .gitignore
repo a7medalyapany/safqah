@@ -29,3 +29,6 @@ agents/*
 # Windows 7 legacy build: fixed WebView2 runtime is fetched per build machine
 src-tauri/win7/webview2-runtime/*
 !src-tauri/win7/webview2-runtime/.gitkeep
+
+# postinstall copies the icon set into public/icons; the nested dir is noise
+/public/icons/icons/
