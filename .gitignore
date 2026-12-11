@@ -25,3 +25,6 @@ dist-ssr
 
 #AI Agents
 agents/*
+
+# postinstall copies the icon set into public/icons; the nested dir is noise
+/public/icons/icons/
