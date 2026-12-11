@@ -1,6 +1,6 @@
 [package]
 name = "safqah"
-version = "0.2.1"
+version = "0.3.0"
 description = "Offline-first Arabic point of sale system for small businesses."
 authors = ["Ahmed Ibrahim"]
 edition = "2021"
@@ -36,3 +36,10 @@ printpdf = "0.7"
 arabic_reshaper = "0.4.2"
 unicode-bidi = "0.3"
 urlencoding = "2.1"
+
+# rustc 1.99.0 ICEs when Cargo injects `-C strip=debuginfo` for a release
+# build on this graph (gtk/webkit2gtk 2.0.2). `strip = "none"` suppresses the
+# flag; there is no DWARF to strip at `debug = 0` anyway. See
+# docs/debugging-notes.md.
+[profile.release]
+strip = "none"

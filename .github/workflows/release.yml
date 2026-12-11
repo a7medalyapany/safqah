@@ -5,6 +5,11 @@ on:
     tags:
       - "v*"
 
+# rustc 1.99.0 ICEs when Cargo auto-adds -C strip=debuginfo to release builds
+# of the gtk/webkit2gtk graph (see docs/debugging-notes.md).
+env:
+  CARGO_PROFILE_RELEASE_STRIP: none
+
 jobs:
   release:
     permissions:
@@ -31,7 +36,7 @@ jobs:
           node-version: 20
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@1.99.0
         with:
           targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
 
